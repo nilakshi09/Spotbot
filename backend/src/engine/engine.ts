@@ -99,10 +99,10 @@ export class FraudEngine {
     const channel = await youtube.getChannel(handle);
 
     await onProgress?.('fetching_videos', 1, totalSteps);
-    const videos = await youtube.getRecentVideos(channel.channelId, 20);
+    const videos = await youtube.getRecentVideos(channel.uploadsPlaylistId, 20);
 
     await onProgress?.('fetching_comments', 2, totalSteps);
-    const comments = await youtube.getComments(channel.channelId, 5);
+    const comments = await youtube.getComments(videos, 5);
 
     // 2. Map to unified format
     const profile = mapYouTubeProfile(channel);

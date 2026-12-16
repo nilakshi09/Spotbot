@@ -5,6 +5,14 @@ import { UpstreamError } from '../utils/errors.js';
 // YouTube API base URL
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Quota notes (free tier = 10,000 units/day)
+//   channels.list       1 unit     playlistItems.list  1 unit
+//   videos.list         1 unit     commentThreads.list 1 unit
+//   search.list       100 units  ← only used as a last-resort fallback
+// A typical scan costs ~8 units, so the free tier covers ~1,000 scans/day.
+// ─────────────────────────────────────────────────────────────────────────────
+
 export interface YouTubeChannel {
   displayName: string;
   handle: string;
@@ -16,6 +24,7 @@ export interface YouTubeChannel {
   isVerified: boolean;
   category: string;
   channelId: string;
+  uploadsPlaylistId: string;
 }
 
 export interface YouTubeVideo {
@@ -34,6 +43,27 @@ export interface YouTubeComment {
   publishedAt: string;
 }
 
+interface ApiErrorBody {
+  error?: { code?: number; message?: string; errors?: { reason?: string }[] };
+}
+
+interface ChannelItem {
+  id: string;
+  snippet?: {
+    title?: string;
+    description?: string;
+    customUrl?: string;
+    thumbnails?: { high?: { url?: string }; default?: { url?: string } };
+  };
+  statistics?: {
+    subscriberCount?: string;
+    videoCount?: string;
+    viewCount?: string;
+  };
+  contentDetails?: { relatedPlaylists?: { uploads?: string } };
+  topicDetails?: { topicCategories?: string[] };
+}
+
 export class YouTubeClient {
   private apiKey: string;
 
@@ -41,127 +71,135 @@ export class YouTubeClient {
     this.apiKey = env.YOUTUBE_API_KEY ?? '';
   }
 
-  // Search for channel by handle/username
+  // GET a YouTube API endpoint. Throws a readable error on API failures
+  // (bad key, quota exceeded, ...), which the YouTube API reports in the body.
+  private async get<T>(endpoint: string, params: Record<string, string>): Promise<T> {
+    if (!this.apiKey) {
+      throw new Error('YouTube scanning is not configured (YOUTUBE_API_KEY not set)');
+    }
+
+    const url = new URL(`${YOUTUBE_API_BASE}/${endpoint}`);
+    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+    url.searchParams.set('key', this.apiKey);
+
+    const res = await fetch(url.toString());
+    const body = (await res.json()) as T & ApiErrorBody;
+
+    if (!res.ok || body.error) {
+      const reason = body.error?.errors?.[0]?.reason;
+      const message = body.error?.message ?? `HTTP ${res.status}`;
+      if (reason === 'quotaExceeded' || reason === 'dailyLimitExceeded') {
+        throw new Error('YouTube daily API quota exceeded. Please try again tomorrow.');
+      }
+      throw new Error(`YouTube API error (${endpoint}): ${message}`);
+    }
+
+    return body;
+  }
+
+  private async fetchChannel(params: Record<string, string>): Promise<ChannelItem | null> {
+    const data = await this.get<{ items?: ChannelItem[] }>('channels', {
+      part: 'snippet,statistics,contentDetails,topicDetails',
+      ...params,
+    });
+    return data.items?.[0] ?? null;
+  }
+
+  // Find a channel by @handle, channel ID, or (last resort) by name search.
   async getChannel(handle: string): Promise<YouTubeChannel> {
+    const cleanHandle = handle.replace(/^@/, '').trim();
+
     try {
-      // Remove @ prefix if present
-      const cleanHandle = handle.replace(/^@/, '');
+      let item: ChannelItem | null = null;
 
-      // First try searching by handle
-      const searchUrl = new URL(`${YOUTUBE_API_BASE}/search`);
-      searchUrl.searchParams.set('part', 'snippet');
-      searchUrl.searchParams.set('q', cleanHandle);
-      searchUrl.searchParams.set('type', 'channel');
-      searchUrl.searchParams.set('maxResults', '5');
-      searchUrl.searchParams.set('key', this.apiKey);
+      // 1. Channel ID pasted directly (UCxxxxxxxxxxxxxxxxxxxxxx) — 1 unit
+      if (/^UC[\w-]{22}$/.test(cleanHandle)) {
+        item = await this.fetchChannel({ id: cleanHandle });
+      }
 
-      const searchRes = await fetch(searchUrl.toString());
-      const searchData = (await searchRes.json()) as { items?: { snippet: { channelId: string } }[] };
+      // 2. @handle lookup — 1 unit
+      if (!item) {
+        item = await this.fetchChannel({ forHandle: `@${cleanHandle}` });
+      }
 
-      if (!searchData.items || searchData.items.length === 0) {
+      // 3. Fallback: search by name — 100 units, only when the handle lookup failed
+      if (!item) {
+        const search = await this.get<{ items?: { snippet: { channelId: string } }[] }>('search', {
+          part: 'snippet',
+          q: cleanHandle,
+          type: 'channel',
+          maxResults: '1',
+        });
+        const channelId = search.items?.[0]?.snippet.channelId;
+        if (channelId) item = await this.fetchChannel({ id: channelId });
+      }
+
+      if (!item) {
         throw new Error(`YouTube channel not found: ${cleanHandle}`);
       }
 
-      // Get the first matching channel ID
-      const channelId = searchData.items[0].snippet.channelId;
-
-      // Fetch full channel details
-      return await this.getChannelById(channelId, cleanHandle);
+      return this.toChannel(item, cleanHandle);
     } catch (error) {
       logger.error({ error, handle }, 'YouTube getChannel failed');
-      throw new UpstreamError(
-        `YouTube API error while fetching channel: ${(error as Error).message}`,
-      );
+      throw new UpstreamError((error as Error).message);
     }
   }
 
-  private async getChannelById(
-    channelId: string,
-    handle: string,
-  ): Promise<YouTubeChannel> {
-    const channelUrl = new URL(`${YOUTUBE_API_BASE}/channels`);
-    channelUrl.searchParams.set('part', 'snippet,statistics,brandingSettings');
-    channelUrl.searchParams.set('id', channelId);
-    channelUrl.searchParams.set('key', this.apiKey);
-
-    const channelRes = await fetch(channelUrl.toString());
-    const channelData = (await channelRes.json()) as {
-      items?: {
-        snippet: {
-          title?: string;
-          description?: string;
-          thumbnails?: { high?: { url?: string }; default?: { url?: string } };
-          defaultLanguage?: string;
-        };
-        statistics: {
-          subscriberCount?: string;
-          videoCount?: string;
-          viewCount?: string;
-        };
-      }[];
-    };
-
-    if (!channelData.items || channelData.items.length === 0) {
-      throw new Error(`Channel data not found for ID: ${channelId}`);
-    }
-
-    const channel = channelData.items[0];
-    const snippet = channel.snippet;
-    const stats = channel.statistics;
+  private toChannel(item: ChannelItem, handle: string): YouTubeChannel {
+    const snippet = item.snippet ?? {};
+    const stats = item.statistics ?? {};
+    // Topic URLs look like https://en.wikipedia.org/wiki/Video_game_culture —
+    // turn them into words the niche detector can match ("video game culture").
+    const topics = (item.topicDetails?.topicCategories ?? [])
+      .map((url) => decodeURIComponent(url.split('/').pop() ?? '').replace(/_/g, ' '))
+      .join(' ');
 
     return {
       displayName: snippet.title ?? handle,
-      handle: handle,
+      handle: snippet.customUrl?.replace(/^@/, '') ?? handle,
       subscribers: parseInt(stats.subscriberCount ?? '0', 10),
       videoCount: parseInt(stats.videoCount ?? '0', 10),
       viewCount: parseInt(stats.viewCount ?? '0', 10),
       bio: snippet.description ?? '',
-      profilePictureUrl:
-        snippet.thumbnails?.high?.url ??
-        snippet.thumbnails?.default?.url ?? '',
+      profilePictureUrl: snippet.thumbnails?.high?.url ?? snippet.thumbnails?.default?.url ?? '',
       isVerified: false, // YouTube API doesn't expose verification status
-      category: snippet.defaultLanguage ?? 'general',
-      channelId,
+      category: topics || 'general',
+      channelId: item.id,
+      // Every channel's uploads playlist is its ID with "UC" swapped for "UU"
+      uploadsPlaylistId: item.contentDetails?.relatedPlaylists?.uploads ?? `UU${item.id.slice(2)}`,
     };
   }
 
-  // Get recent videos for a channel
-  async getRecentVideos(
-    channelId: string,
-    count: number = 20,
-  ): Promise<YouTubeVideo[]> {
+  // Get the channel's most recent videos with statistics — 2 units
+  async getRecentVideos(uploadsPlaylistId: string, count: number = 20): Promise<YouTubeVideo[]> {
     try {
-      // Get video IDs from channel
-      const searchUrl = new URL(`${YOUTUBE_API_BASE}/search`);
-      searchUrl.searchParams.set('part', 'id');
-      searchUrl.searchParams.set('channelId', channelId);
-      searchUrl.searchParams.set('type', 'video');
-      searchUrl.searchParams.set('order', 'date');
-      searchUrl.searchParams.set('maxResults', String(count));
-      searchUrl.searchParams.set('key', this.apiKey);
+      const playlist = await this.get<{ items?: { contentDetails?: { videoId?: string } }[] }>(
+        'playlistItems',
+        {
+          part: 'contentDetails',
+          playlistId: uploadsPlaylistId,
+          maxResults: String(Math.min(count, 50)),
+        },
+      );
 
-      const searchRes = await fetch(searchUrl.toString());
-      const searchData = (await searchRes.json()) as { items?: { id: { videoId?: string } }[] };
+      const videoIds = (playlist.items ?? [])
+        .map((item) => item.contentDetails?.videoId)
+        .filter((id): id is string => Boolean(id));
 
-      if (!searchData.items || searchData.items.length === 0) {
-        return [];
-      }
+      if (videoIds.length === 0) return [];
 
-      const videoIds = searchData.items
-        .map((item: { id: { videoId?: string } }) => item.id.videoId)
-        .filter(Boolean)
-        .join(',');
+      const videoData = await this.get<{
+        items?: {
+          id: string;
+          snippet?: { title?: string; publishedAt?: string };
+          statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
+        }[];
+      }>('videos', {
+        part: 'snippet,statistics',
+        id: videoIds.join(','),
+      });
 
-      // Get video statistics
-      const videoUrl = new URL(`${YOUTUBE_API_BASE}/videos`);
-      videoUrl.searchParams.set('part', 'snippet,statistics');
-      videoUrl.searchParams.set('id', videoIds);
-      videoUrl.searchParams.set('key', this.apiKey);
-
-      const videoRes = await fetch(videoUrl.toString());
-      const videoData = (await videoRes.json()) as { items?: { id: string; snippet?: { title?: string; publishedAt?: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[] };
-
-      return (videoData.items ?? []).map((video: { id: string; snippet?: { title?: string; publishedAt?: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }) => ({
+      return (videoData.items ?? []).map((video) => ({
         id: video.id,
         title: video.snippet?.title ?? '',
         publishedAt: video.snippet?.publishedAt ?? '',
@@ -170,56 +208,55 @@ export class YouTubeClient {
         commentCount: parseInt(video.statistics?.commentCount ?? '0', 10),
       }));
     } catch (error) {
-      logger.error({ error, channelId }, 'YouTube getRecentVideos failed');
+      logger.error({ error, uploadsPlaylistId }, 'YouTube getRecentVideos failed');
       return [];
     }
   }
 
-  // Get comments from recent videos
-  async getComments(
-    channelId: string,
-    videoCount: number = 5,
-  ): Promise<YouTubeComment[]> {
-    try {
-      // Get recent video IDs first
-      const videos = await this.getRecentVideos(channelId, videoCount);
-      const allComments: YouTubeComment[] = [];
+  // Get top comments from the most recent videos — 1 unit per video
+  async getComments(videos: YouTubeVideo[], videoCount: number = 5): Promise<YouTubeComment[]> {
+    const allComments: YouTubeComment[] = [];
 
-      for (const video of videos.slice(0, videoCount)) {
-        try {
-          const commentsUrl = new URL(`${YOUTUBE_API_BASE}/commentThreads`);
-          commentsUrl.searchParams.set('part', 'snippet');
-          commentsUrl.searchParams.set('videoId', video.id);
-          commentsUrl.searchParams.set('maxResults', '40');
-          commentsUrl.searchParams.set('order', 'relevance');
-          commentsUrl.searchParams.set('key', this.apiKey);
+    for (const video of videos.filter((v) => v.commentCount > 0).slice(0, videoCount)) {
+      try {
+        const data = await this.get<{
+          items?: {
+            snippet?: {
+              topLevelComment?: {
+                snippet?: {
+                  textOriginal?: string;
+                  textDisplay?: string;
+                  authorDisplayName?: string;
+                  likeCount?: number;
+                  publishedAt?: string;
+                };
+              };
+            };
+          }[];
+        }>('commentThreads', {
+          part: 'snippet',
+          videoId: video.id,
+          maxResults: '40',
+          order: 'relevance',
+          textFormat: 'plainText',
+        });
 
-          const commentsRes = await fetch(commentsUrl.toString());
-          const commentsData = (await commentsRes.json()) as { items?: { snippet?: { topLevelComment?: { snippet?: { textDisplay?: string; authorDisplayName?: string; likeCount?: number; publishedAt?: string } } } }[] };
-
-          if (commentsData.items) {
-            const comments = commentsData.items.map((item: { snippet?: { topLevelComment?: { snippet?: { textDisplay?: string; authorDisplayName?: string; likeCount?: number; publishedAt?: string } } } }) => ({
-              text: item.snippet?.topLevelComment?.snippet?.textDisplay ?? '',
-              authorName:
-                item.snippet?.topLevelComment?.snippet?.authorDisplayName ?? '',
-              likeCount:
-                item.snippet?.topLevelComment?.snippet?.likeCount ?? 0,
-              publishedAt:
-                item.snippet?.topLevelComment?.snippet?.publishedAt ?? '',
-            }));
-            allComments.push(...comments);
-          }
-        } catch {
-          // Skip video if comments are disabled
-          continue;
+        for (const item of data.items ?? []) {
+          const c = item.snippet?.topLevelComment?.snippet;
+          allComments.push({
+            text: c?.textOriginal ?? c?.textDisplay ?? '',
+            authorName: c?.authorDisplayName ?? '',
+            likeCount: c?.likeCount ?? 0,
+            publishedAt: c?.publishedAt ?? '',
+          });
         }
+      } catch {
+        // Comments disabled on this video — skip it
+        continue;
       }
-
-      return allComments.slice(0, 200);
-    } catch (error) {
-      logger.error({ error, channelId }, 'YouTube getComments failed');
-      return [];
     }
+
+    return allComments.slice(0, 200);
   }
 }
 

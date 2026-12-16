@@ -24,12 +24,33 @@ export class ScanService {
     const normalizedHandle = cleanHandle.toLowerCase();
 
     // 2. Check Redis cache (key: scan:{platform}:{handle})
-    const cached = await redis.get(`scan:${platform}:${normalizedHandle}`);
+    // The cache is shared across all users (a handle's score is the same for
+    // everyone). A hit costs no API calls, so it doesn't use quota either.
+    const cached = await redis.get(`scan:${platform}:${normalizedHandle}`).catch(() => null);
     if (cached) {
       const { scanId } = JSON.parse(cached);
-      const existingScan = await db.select().from(scans).where(eq(scans.id, scanId)).limit(1);
-      if (existingScan[0]?.status === 'completed') {
-        return { scan: existingScan[0], cached: true };
+      const [existingScan] = await db.select().from(scans).where(eq(scans.id, scanId)).limit(1);
+      if (existingScan?.status === 'completed') {
+        // Same user: just return their existing scan
+        if (existingScan.userId === userId) {
+          return { scan: existingScan, cached: true };
+        }
+        // Different user: give them their own copy, so it shows in their
+        // history and they can open, share and export it
+        const [copy] = await db.insert(scans).values({
+          userId,
+          platform: existingScan.platform,
+          handle: existingScan.handle,
+          status: 'completed',
+          fraudScore: existingScan.fraudScore,
+          realReach: existingScan.realReach,
+          riskLevel: existingScan.riskLevel,
+          subScores: existingScan.subScores,
+          profileData: existingScan.profileData,
+          rawData: existingScan.rawData,
+          expiresAt: existingScan.expiresAt,
+        }).returning();
+        return { scan: copy, cached: true };
       }
     }
 
@@ -55,12 +76,12 @@ export class ScanService {
       }).returning();
 
       // 5. Enqueue job
-      await scanQueue.add('scan', {
+      scanQueue.add({
         scanId: scan.id,
         platform,
         handle: normalizedHandle,
         userId,
-        orgId, // ADD THIS
+        orgId,
       });
 
       // 6. Increment org scansUsed

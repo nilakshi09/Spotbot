@@ -1,5 +1,5 @@
 import { db } from '../db/client.js'
-import { bulkScans, organizations } from '../db/schema/index.js'
+import { bulkScans, organizations, scans } from '../db/schema/index.js'
 import { eq, and, sql, desc } from 'drizzle-orm'
 import { scanQueue } from '../jobs/queue.js'
 import { quotaService } from './quota.service.js'
@@ -8,6 +8,14 @@ import { redis } from '../config/redis.js'
 import type { BulkHandle } from '../db/schema/bulk-scans.js'
 import { AppError, NotFoundError, ValidationError } from '../middleware/error-handler.js'
 import { ScanLimitError } from '../middleware/quota.middleware.js'
+
+interface BulkProgressResult {
+  scanId: string
+  status: 'completed' | 'failed'
+  fraudScore?: number
+  riskLevel?: string
+  error?: string
+}
 
 // Plan limits for bulk scanning
 const BULK_SCAN_LIMITS = {
@@ -42,9 +50,9 @@ export class BulkScanService {
     if (maxHandles === 0) {
       throw new AppError(
         402,
-        'PLAN_NOT_SUPPORTED',
         'Bulk scanning is not available on the free plan. ' +
         'Upgrade to Starter or Pro to use bulk scanning.',
+        'PLAN_NOT_SUPPORTED',
       )
     }
 
@@ -74,6 +82,25 @@ export class BulkScanService {
       )
     }
 
+    // Create one scan record per handle up front, so every queued job has a
+    // real scanId and the bulk scan can link to each individual report.
+    const scanRows = await db
+      .insert(scans)
+      .values(finalHandles.map((item) => ({
+        userId,
+        platform: item.platform,
+        handle: item.handle.replace(/^@/, '').toLowerCase(),
+        status: 'pending' as const,
+      })))
+      .returning({ id: scans.id, handle: scans.handle })
+
+    const handlesWithScans: BulkHandle[] = finalHandles.map((item, index) => ({
+      ...item,
+      handle: scanRows[index].handle,
+      scanId: scanRows[index].id,
+      status: 'pending',
+    }))
+
     // Create bulk scan record
     const [bulkScan] = await db
       .insert(bulkScans)
@@ -81,33 +108,23 @@ export class BulkScanService {
         userId,
         organizationId: orgId,
         status: 'pending',
-        totalHandles: finalHandles.length,
-        handles: finalHandles,
+        totalHandles: handlesWithScans.length,
+        handles: handlesWithScans,
       })
       .returning()
 
-    // Enqueue individual scan jobs for each handle
-    // Use bulk scan ID as a group identifier
-    const jobs = finalHandles.map((item, index) => ({
-      name: 'scan',
-      data: {
-        scanId: '',           // Will be set when scan record is created
+    // Enqueue one scan job per handle, staggered by 500ms to spread API load
+    handlesWithScans.forEach((item, index) => {
+      scanQueue.add({
+        scanId: item.scanId!,
         platform: item.platform,
         handle: item.handle,
         userId,
         orgId,
         bulkScanId: bulkScan.id,
         bulkIndex: index,
-      },
-      opts: {
-        delay: index * 500,   // Stagger by 500ms to avoid rate limits
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 5000 },
-      },
-    }))
-
-    // Add all jobs to queue
-    await scanQueue.addBulk(jobs)
+      }, index * 500)
+    })
 
     // Increment quota usage for all handles
     await db.update(organizations)
@@ -196,16 +213,34 @@ export class BulkScanService {
 
   // Update bulk scan progress
   // Called by scan worker after each individual scan completes
+  // Scans run in parallel, and each progress update rewrites the whole
+  // `handles` JSON array. Run updates for the same bulk scan one at a time so
+  // two scans finishing together cannot overwrite each other's result.
+  private progressLocks = new Map<string, Promise<void>>()
+
   async updateProgress(
     bulkScanId: string,
     handleIndex: number,
-    result: {
-      scanId: string
-      status: 'completed' | 'failed'
-      fraudScore?: number
-      riskLevel?: string
-      error?: string
-    },
+    result: BulkProgressResult,
+  ): Promise<void> {
+    const previous = this.progressLocks.get(bulkScanId) ?? Promise.resolve()
+    const next = previous
+      .catch(() => {})
+      .then(() => this.applyProgress(bulkScanId, handleIndex, result))
+    this.progressLocks.set(bulkScanId, next)
+    try {
+      await next
+    } finally {
+      if (this.progressLocks.get(bulkScanId) === next) {
+        this.progressLocks.delete(bulkScanId)
+      }
+    }
+  }
+
+  private async applyProgress(
+    bulkScanId: string,
+    handleIndex: number,
+    result: BulkProgressResult,
   ) {
     // Get current bulk scan
     const bulkScan = await db.query.bulkScans.findFirst({

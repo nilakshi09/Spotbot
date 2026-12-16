@@ -42,34 +42,11 @@ export default async function healthRoutes(app: FastifyInstance) {
     }
 
     // Queue check
-    try {
-      const [waiting, active, failed] = await Promise.all([
-        scanQueue.getWaitingCount(),
-        scanQueue.getActiveCount(),
-        scanQueue.getFailedCount(),
-      ])
-      checks.queue = {
-        status: 'ok',
-        waiting,
-        active,
-        failed,
-      }
-      // Warn if queue is backing up
-      if (waiting > 50) {
-  checks.queue = {
-    status: 'degraded',
-    waiting,
-    active,
-    failed,
-    warning: 'Queue depth exceeds 50',
-  }
-
-  overallStatus = overallStatus === 'ok'
-    ? 'degraded'
-    : overallStatus
-}
-    } catch {
-      checks.queue = { status: 'error', error: 'Queue unreachable' }
+    const { waiting, active, failed } = scanQueue.getCounts()
+    checks.queue = { status: 'ok', waiting, active, failed }
+    // Warn if queue is backing up
+    if (waiting > 50) {
+      checks.queue = { status: 'degraded', waiting, active, failed, warning: 'Queue depth exceeds 50' }
       overallStatus = overallStatus === 'ok' ? 'degraded' : overallStatus
     }
 

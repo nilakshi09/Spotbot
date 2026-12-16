@@ -71,7 +71,15 @@ export class CommentSentimentAnalyzer {
 
     // Step 3 — OpenAI batch classification for remaining ambiguous comments
     let openAIClassified = 0;
-    
+
+    // No LLM key configured: count ambiguous comments as authentic (avoids
+    // false positives) and lower confidence, without trying the API.
+    if (this.openaiClient.isConfigured === false && toClassify.length > 0) {
+      confidence = 0.5;
+      authentic += toClassify.length;
+      toClassify.length = 0;
+    }
+
     // Batch in groups of 50
     for (let i = 0; i < toClassify.length; i += 50) {
       const batch = toClassify.slice(i, i + 50);
