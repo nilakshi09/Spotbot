@@ -1,10 +1,34 @@
 import { db } from '../db/client'
 import { organizations } from '../db/schema'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, lte, sql } from 'drizzle-orm'
 import { logger } from '../utils/logger'
 import { NotFoundError } from '../middleware/error-handler'
 
 export class QuotaService {
+
+  // Start a new monthly cycle when the current one is over: scansUsed goes
+  // back to 0. Runs lazily whenever quota is checked, so it needs no cron or
+  // Stripe webhook and works the same for free and paid plans.
+  async startNewCycleIfDue(orgId: string): Promise<void> {
+    // Orgs without a cycle yet: start one now, keeping their current usage
+    await db
+      .update(organizations)
+      .set({ billingCycleStart: new Date() })
+      .where(and(eq(organizations.id, orgId), isNull(organizations.billingCycleStart)))
+
+    const reset = await db
+      .update(organizations)
+      .set({ scansUsed: 0, billingCycleStart: new Date(), updatedAt: new Date() })
+      .where(and(
+        eq(organizations.id, orgId),
+        lte(organizations.billingCycleStart, sql`now() - interval '1 month'`),
+      ))
+      .returning({ id: organizations.id })
+
+    if (reset.length > 0) {
+      logger.info({ orgId }, 'Monthly scan quota reset')
+    }
+  }
 
   // Atomically increment scan usage
   // Uses SQL increment to prevent race conditions
@@ -41,6 +65,8 @@ export class QuotaService {
 
   // Get current quota status
   async getQuotaStatus(orgId: string) {
+    await this.startNewCycleIfDue(orgId)
+
     const org = await db.query.organizations.findFirst({
       where: eq(organizations.id, orgId),
       columns: {

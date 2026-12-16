@@ -16,6 +16,7 @@ const envSchema = z.object({
   // Everything below is optional: the app boots without it and the
   // related feature degrades gracefully (logged emails, rule-based
   // comment analysis, billing disabled, etc.).
+  BREVO_API_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
   ADMIN_EMAIL: z.string().email().optional(),
@@ -25,11 +26,6 @@ const envSchema = z.object({
   INSTAGRAM_BUSINESS_ACCOUNT_ID: z.string().optional(),
   META_GRAPH_API_VERSION: z.string().default('v23.0'),
   GROQ_API_KEY: z.string().optional(),
-  S3_BUCKET: z.string().optional(),
-  S3_REGION: z.string().optional(),
-  S3_ACCESS_KEY: z.string().optional(),
-  S3_SECRET_KEY: z.string().optional(),
-  S3_ENDPOINT: z.string().optional(),
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_ENVIRONMENT: z.enum(['development', 'staging', 'production']).default('development'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
@@ -41,8 +37,6 @@ const envSchema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
   STRIPE_STARTER_PRICE_ID: z.string().startsWith('price_').optional(),
   STRIPE_PRO_PRICE_ID: z.string().startsWith('price_').optional(),
-  SUPABASE_URL: z.string().url().optional(),
-  SUPABASE_ANON_KEY: z.string().optional(),
 });
 
 // Treat empty values (e.g. `STRIPE_SECRET_KEY=`) as "not set" so optional

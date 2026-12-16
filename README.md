@@ -82,7 +82,7 @@ npx drizzle-kit migrate
 npm run dev              # http://localhost:8000
 ```
 
-All third-party services (YouTube, Groq, email, Stripe, storage) are optional and have free tiers —
+All third-party services (YouTube, Instagram, Groq, email, Stripe) are optional and have free tiers —
 leave a key blank and that feature degrades gracefully.
 
 ### 3. Frontend

@@ -1,9 +1,16 @@
 import { Resend } from 'resend';
 import { env } from '../config/env.js';
 
-// Email is optional. Without RESEND_API_KEY every email is printed to the
-// server log instead of being sent, so the rest of the app keeps working.
-const resend = env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null;
+// Email is optional. Providers, in order of preference:
+//   1. Brevo (BREVO_API_KEY): free 300 emails/day to anyone; only the sender
+//      address must be verified in Brevo (no domain needed). Sent over HTTPS,
+//      so it also works on hosts that block SMTP (like Render's free tier).
+//   2. Resend (RESEND_API_KEY): without a verified domain it can only send to
+//      your own Resend account email.
+// With neither, every email is printed to the server log instead of being
+// sent, so the rest of the app keeps working.
+const resend = !env.BREVO_API_KEY && env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null;
+const provider: 'brevo' | 'resend' | null = env.BREVO_API_KEY ? 'brevo' : resend ? 'resend' : null;
 
 // resend.dev is the only sender Resend accepts without a verified domain.
 const FROM = env.EMAIL_FROM ?? 'Spotbot <onboarding@resend.dev>';
@@ -23,12 +30,40 @@ function logEmail(message: EmailMessage, reason: string) {
   );
 }
 
+/** "Name <email>" or "email" → Brevo sender object */
+export function parseSender(from: string): { name?: string; email: string } {
+  const match = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  if (match) return { name: match[1] || undefined, email: match[2] };
+  return { email: from.trim() };
+}
+
+async function sendWithBrevo(message: EmailMessage): Promise<void> {
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': env.BREVO_API_KEY!,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: parseSender(FROM),
+      to: [{ email: message.to }],
+      subject: message.subject,
+      htmlContent: message.html,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    throw new Error(`Brevo ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  }
+}
+
 // Sends an email. Never throws: a failed email must not break the request
 // that triggered it (signup, invite, password reset, ...).
 async function sendEmail(message: EmailMessage): Promise<boolean> {
   const isDev = env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
 
-  if (!resend) {
+  if (!provider) {
     logEmail(message, 'NOT SENT — no email provider configured');
     return false;
   }
@@ -36,7 +71,11 @@ async function sendEmail(message: EmailMessage): Promise<boolean> {
   if (isDev) logEmail(message, 'DEV COPY');
 
   try {
-    const { error } = await resend.emails.send({ from: FROM, ...message });
+    if (provider === 'brevo') {
+      await sendWithBrevo(message);
+      return true;
+    }
+    const { error } = await resend!.emails.send({ from: FROM, ...message });
     if (error) {
       console.error(`Failed to send email "${message.subject}" to ${message.to}:`, error);
       return false;

@@ -3,9 +3,9 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { AlertTriangle, ArrowLeft, Share2, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Download, Loader2, Share2, Zap } from 'lucide-react';
 import Link from 'next/link';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, ApiClientError } from '@/lib/api-client';
 import { PlatformBadge } from '@/components/ui/platform-badge';
 import ProfileSummary from '@/components/report/profile-summary';
 import FollowerGrowthChart from '@/components/report/follower-growth-chart';
@@ -187,6 +187,28 @@ function ScanReportContent({
   platformLabel: string;
 }) {
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [pdfState, setPdfState] = useState<'idle' | 'loading' | 'error' | 'upgrade'>('idle');
+
+  async function downloadPdf() {
+    setPdfState('loading');
+    try {
+      const blob = await apiClient.getBlob(`/api/reports/${scan.id}/pdf`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `spotbot-${scan.platform}-${scan.handle}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setPdfState('idle');
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 402) {
+        setPdfState('upgrade');
+        return;
+      }
+      console.error('PDF download failed', err instanceof ApiClientError ? err.error : err);
+      setPdfState('error');
+    }
+  }
   const { data: shareStatus } = useShareStatus(scan.id);
   const isShared = shareStatus?.isShared ?? false;
 
@@ -255,6 +277,31 @@ function ScanReportContent({
               <div className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
               Shared
             </div>
+          )}
+
+          {/* PDF download (Starter plan and above) */}
+          {pdfState === 'upgrade' ? (
+            <Link
+              href="/billing"
+              className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20"
+            >
+              <Download className="w-4 h-4" />
+              Upgrade for PDF
+            </Link>
+          ) : (
+          <button
+            onClick={downloadPdf}
+            disabled={pdfState === 'loading'}
+            title={pdfState === 'error' ? 'Could not create the PDF. Try again.' : 'Download a PDF of this report'}
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors border disabled:opacity-60 ${
+              pdfState === 'error'
+                ? 'border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20'
+                : 'border-white/10 bg-white/5 text-muted hover:text-white hover:bg-white/10'
+            }`}
+          >
+            {pdfState === 'loading' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            {pdfState === 'error' ? 'Retry PDF' : 'PDF'}
+          </button>
           )}
 
           {/* Share button */}

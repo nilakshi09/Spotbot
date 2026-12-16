@@ -125,9 +125,9 @@ async function checkApiKeyRateLimit(
   if (count > limitPerMinute) {
     throw new AppError(
       429,
-      'RATE_LIMITED',
       `API key rate limit exceeded. ` +
       `Maximum ${limitPerMinute} requests per minute.`,
+      'RATE_LIMITED',
     )
   }
 }

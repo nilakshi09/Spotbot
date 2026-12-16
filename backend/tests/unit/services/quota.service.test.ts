@@ -26,9 +26,22 @@ vi.mock('../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+// The monthly reset is plain SQL; here it is stubbed and only its call is checked
+beforeEach(() => {
+  vi.spyOn(quotaService, 'startNewCycleIfDue').mockResolvedValue();
+});
+
 describe('QuotaService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('starts a new monthly cycle (if due) before reading quota', async () => {
+    (db.query.organizations.findFirst as any).mockResolvedValue({
+      plan: 'free', scanLimit: 5, scansUsed: 0, billingCycleStart: new Date(),
+    });
+    await quotaService.getQuotaStatus('org_1');
+    expect(quotaService.startNewCycleIfDue).toHaveBeenCalledWith('org_1');
   });
 
   describe('incrementUsage', () => {
@@ -154,6 +167,12 @@ describe('checkScanQuota middleware', () => {
   it('ScanLimitError has correct status code 402', () => {
     const error = new ScanLimitError(5, 5, 'free');
     expect(error.statusCode).toBe(402);
+  });
+
+  it('ScanLimitError has a readable message and the SCAN_LIMIT_REACHED code', () => {
+    const error = new ScanLimitError(5, 5, 'free');
+    expect(error.code).toBe('SCAN_LIMIT_REACHED');
+    expect(error.message).toBe('Monthly scan limit reached (5/5)');
   });
 
   it('ScanLimitError details include used, limit, plan, upgradeUrl', () => {

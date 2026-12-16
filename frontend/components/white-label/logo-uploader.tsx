@@ -35,8 +35,8 @@ export function LogoUploader({
       return
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error('Logo must be under 2MB')
+    if (file.size > 500 * 1024) {
+      toast.error('Logo must be under 500 KB')
       return
     }
 
@@ -98,7 +98,7 @@ export function LogoUploader({
           {uploadLogo.isPending ? 'Uploading...' : 'Upload Logo'}
         </button>
         <span className="text-xs text-gray-600">
-          PNG, JPEG, SVG or WebP · Max 2MB
+          PNG or JPEG works best (also shown in PDFs) · SVG, WebP · Max 500 KB
         </span>
       </div>
 

@@ -4,6 +4,7 @@ import { organizations, users } from '../db/schema/index.js';
 import { eq } from 'drizzle-orm';
 import { env } from '../config/env.js';
 import { businessLogger } from '../utils/logger.js';
+import { quotaService } from './quota.service.js';
 
 // Define error classes internally if they don't exist, or just use Error
 export class NotFoundError extends Error {
@@ -236,6 +237,7 @@ if (currentPeriodEnd) {
   // ─── GET TRIAL STATUS ────────────────────────────────────────────────────
 
   async getTrialStatus(orgId: string) {
+    await quotaService.startNewCycleIfDue(orgId)
     const org = await db.query.organizations.findFirst({
       where: eq(organizations.id, orgId),
       columns: {

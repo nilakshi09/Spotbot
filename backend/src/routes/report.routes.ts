@@ -1,18 +1,18 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { reports } from '../db/schema/reports.js';
 import { eq } from 'drizzle-orm';
 import { verifyAccessToken } from '../middleware/auth.middleware.js';
-import { PdfService } from '../services/pdf.service.js';
+import { pdfService } from '../services/pdf.service.js';
+import { logoService } from '../services/logo.service.js';
+import { toScanReport } from '../services/scan-report.js';
 import { ScanService } from '../services/scan.service.js';
 import { reportShareService } from '../services/report-share.service.js';
 import { redis } from '../config/redis.js';
 import { AppError } from '../middleware/error-handler.js';
-import { whiteLabelService } from '../services/white-label.service.js';
+import { whiteLabelService, DEFAULT_BRANDING } from '../services/white-label.service.js';
 import { users } from '../db/schema/users.js';
 
-const pdfService = new PdfService();
 const scanService = new ScanService();
 
 const ShareSchema = z.object({
@@ -84,43 +84,32 @@ export default async function reportRoutes(app: FastifyInstance) {
         return reply.status(409).send({ error: 'Scan not yet completed' });
       }
 
-      const reportData = await db.select().from(reports).where(eq(reports.scanId, scanId)).limit(1);
-      
-      if (reportData[0]?.pdfUrl && reportData[0]?.pdfGeneratedAt) {
-        return reply.redirect(reportData[0].pdfUrl);
-      }
-      
+      // Branding and logo of the user's organization (white-label), if any
       const userResult = await db.query.users.findFirst({
         where: eq(users.id, userId),
         columns: { organizationId: true },
-      })
+        with: { organization: { columns: { plan: true } } },
+      });
+      const orgId = userResult?.organizationId;
 
-      let branding;
-      if (userResult?.organizationId) {
-        branding = await whiteLabelService.getBranding(userResult.organizationId);
+      // PDF export is a Starter+ feature (see pricing)
+      if (!userResult?.organization || userResult.organization.plan === 'free') {
+        throw new AppError(402, 'PDF export is available on the Starter plan and above.', 'PLAN_NOT_SUPPORTED');
       }
+      const branding = orgId ? await whiteLabelService.getBranding(orgId) : DEFAULT_BRANDING;
+      const logo = orgId && branding.logoUrl && !branding.hideSpotbotLogo
+        ? await logoService.get(orgId)
+        : null;
 
-      const pdfUrl = await pdfService.generatePdf(scan, branding);
+      // Generated on demand and sent straight back — nothing is stored
+      const pdf = await pdfService.renderReport(toScanReport(scan), branding, logo ?? undefined);
+      const fileName = `spotbot-${scan.platform}-${scan.handle.replace(/[^a-z0-9._-]/gi, '')}.pdf`;
 
-      // Upsert report record
-      if (reportData[0]) {
-        await db.update(reports)
-          .set({ pdfUrl, pdfGeneratedAt: new Date() })
-          .where(eq(reports.scanId, scanId));
-      } else {
-        await db.insert(reports).values({
-          scanId,
-          pdfUrl,
-          pdfGeneratedAt: new Date()
-        });
-      }
-
-      // Return a 302 redirect to the PDF url so the browser downloads it
-      // The spec asks to stream the PDF back but also says "return URL" or "redirect to S3/R2 URL" and "stream PDF back to client".
-      // Usually S3 redirects handle streaming to client perfectly well.
-      // If we must stream directly, we'd pipe the S3 object, but redirecting is cleaner and fulfills the caching strategy.
-      // We will redirect.
-      return reply.redirect(pdfUrl);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${fileName}"`)
+        .header('Cache-Control', 'private, no-store')
+        .send(pdf);
     });
 
     // ─── POST /api/reports/:scanId/share ──────────────────────────────────

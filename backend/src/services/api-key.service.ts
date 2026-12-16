@@ -27,8 +27,8 @@ export class ApiKeyService {
     if (!['pro', 'enterprise'].includes(org.plan)) {
       throw new AppError(
         402,
-        'PLAN_NOT_SUPPORTED',
         'API access requires Pro or Enterprise plan.',
+        'PLAN_NOT_SUPPORTED',
       )
     }
   }

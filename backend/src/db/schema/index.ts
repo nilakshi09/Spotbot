@@ -12,3 +12,4 @@ export * from './white-label.js';
 export * from './api-keys.js';
 export * from './sales-leads.js';
 export * from './follower-snapshots.js';
+export * from './org-logos.js';

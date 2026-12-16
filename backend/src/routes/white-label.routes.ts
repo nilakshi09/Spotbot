@@ -3,8 +3,9 @@ import { z } from 'zod'
 import { whiteLabelService } from '../services/white-label.service.js'
 import { verifyAccessToken } from '../middleware/auth.middleware.js'
 import { requireAdmin } from '../middleware/role.middleware.js'
-import { ValidationError, AppError } from '../middleware/error-handler.js'
+import { ValidationError } from '../middleware/error-handler.js'
 import { env } from '../config/env.js'
+import { logoService, LOGO_MAX_BYTES, LOGO_MIME_TYPES } from '../services/logo.service.js'
 
 export default async function whiteLabelRoutes(
   app: FastifyInstance
@@ -71,11 +72,8 @@ export default async function whiteLabelRoutes(
     }
 
     // Validate file type
-    const allowedTypes = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp']
-    if (!allowedTypes.includes(data.mimetype)) {
-      throw new ValidationError(
-        'Logo must be PNG, JPEG, SVG, or WebP'
-      )
+    if (!LOGO_MIME_TYPES.includes(data.mimetype)) {
+      throw new ValidationError('Logo must be PNG, JPEG, SVG, or WebP')
     }
 
     // Read file
@@ -85,53 +83,20 @@ export default async function whiteLabelRoutes(
     }
     const fileBuffer = Buffer.concat(chunks)
 
-    // Validate size (max 2MB)
-    if (fileBuffer.length > 2 * 1024 * 1024) {
-      throw new ValidationError('Logo must be under 2MB')
+    if (data.file.truncated || fileBuffer.length > LOGO_MAX_BYTES) {
+      throw new ValidationError('Logo must be under 500 KB')
     }
 
-    // Upload to Supabase Storage
-    const logoUrl = await uploadLogo(
-      (req as FastifyRequest & { user: { orgId: string } }).user.orgId,
-      fileBuffer,
-      data.mimetype,
-    )
+    // Stored in Postgres (no paid file storage) and served by the public logo route.
+    // The ?v= part changes on every upload so browsers fetch the new logo.
+    const orgId = (req as FastifyRequest & { user: { orgId: string } }).user.orgId
+    await whiteLabelService.assertEnterprise(orgId)
+    const updatedAt = await logoService.save(orgId, fileBuffer, data.mimetype)
+    const baseUrl = env.BACKEND_URL ?? `${req.protocol}://${req.host}`
+    const logoUrl = `${baseUrl}/api/public/logos/${orgId}?v=${updatedAt.getTime()}`
 
-    await whiteLabelService.updateLogoUrl((req as FastifyRequest & { user: { orgId: string } }).user.orgId, logoUrl)
+    await whiteLabelService.updateLogoUrl(orgId, logoUrl)
 
     return reply.send({ logoUrl })
   })
-}
-
-// Upload logo to Supabase Storage
-async function uploadLogo(
-  orgId: string,
-  buffer: Buffer,
-  mimeType: string,
-): Promise<string> {
-  const { createClient } = await import('@supabase/supabase-js')
-  const supabase = createClient(
-    env.SUPABASE_URL!,
-    env.SUPABASE_ANON_KEY!,
-  )
-
-  const ext = mimeType.split('/')[1].replace('svg+xml', 'svg')
-  const fileName = `logos/${orgId}.${ext}`
-
-  const { error } = await supabase.storage
-    .from('reports')
-    .upload(fileName, buffer, {
-      contentType: mimeType,
-      upsert: true,
-    })
-
-  if (error) {
-    throw new AppError(500, 'UPLOAD_FAILED', 'Failed to upload logo')
-  }
-
-  const { data } = supabase.storage
-    .from('reports')
-    .getPublicUrl(fileName)
-
-  return data.publicUrl
 }

@@ -16,24 +16,29 @@ export class ApiClientError extends Error {
 }
 
 class ApiClient {
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
+  // Sends a request (refreshing the access token once on 401) and returns the
+  // response if it succeeded; throws ApiClientError otherwise.
+  private async send(method: string, path: string, body?: unknown): Promise<Response> {
+    // FormData (file uploads) sets its own multipart Content-Type
+    const isForm = body instanceof FormData;
+    const headers: Record<string, string> = isForm ? {} : { 'Content-Type': 'application/json' };
 
     const token = getAccessToken();
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    let res: Response;
-    try {
-      res = await fetch(`${baseUrl}${path}`, {
+    const doFetch = () =>
+      fetch(`${baseUrl}${path}`, {
         method,
         headers,
         credentials: 'include',
-        body: body ? JSON.stringify(body) : undefined,
+        body: isForm ? body : body ? JSON.stringify(body) : undefined,
       });
+
+    let res: Response;
+    try {
+      res = await doFetch();
     } catch (networkError) {
       console.error(`Network Error calling ${path}:`, networkError);
       throw new ApiClientError(503, { code: 'NETWORK_ERROR', message: 'Failed to connect to the server. Please check if the backend is running.' });
@@ -41,22 +46,12 @@ class ApiClient {
 
     if (res.status === 401 && token) {
       const refreshed = await this.tryRefresh();
-      if (refreshed) {
-        headers['Authorization'] = `Bearer ${getAccessToken()}`;
-        const retryRes = await fetch(`${baseUrl}${path}`, {
-          method,
-          headers,
-          credentials: 'include',
-          body: body ? JSON.stringify(body) : undefined,
-        });
-        if (!retryRes.ok) {
-          const errorData = await retryRes.json().catch(() => ({ error: { code: 'UNKNOWN', message: 'Request failed' } }));
-          throw new ApiClientError(retryRes.status, errorData.error);
-        }
-        return retryRes.json();
+      if (!refreshed) {
+        const errorData = await res.json().catch(() => ({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }));
+        throw new ApiClientError(res.status, errorData.error);
       }
-      const errorData = await res.json().catch(() => ({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }));
-      throw new ApiClientError(res.status, errorData.error);
+      headers['Authorization'] = `Bearer ${getAccessToken()}`;
+      res = await doFetch();
     }
 
     if (!res.ok) {
@@ -64,8 +59,19 @@ class ApiClient {
       throw new ApiClientError(res.status, errorData.error);
     }
 
+    return res;
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await this.send(method, path, body);
     if (res.status === 204) return undefined as T;
     return res.json();
+  }
+
+  /** GET a file (e.g. a PDF) as a Blob, with the same auth handling as other calls. */
+  async getBlob(path: string): Promise<Blob> {
+    const res = await this.send('GET', path);
+    return res.blob();
   }
 
   private async tryRefresh(): Promise<boolean> {
@@ -89,6 +95,11 @@ class ApiClient {
 
   async post<T>(path: string, body?: unknown): Promise<T> {
     return this.request<T>('POST', path, body);
+  }
+
+  /** POST a file upload (multipart form). */
+  async postForm<T>(path: string, form: FormData): Promise<T> {
+    return this.request<T>('POST', path, form);
   }
 
   async patch<T>(path: string, body?: unknown): Promise<T> {

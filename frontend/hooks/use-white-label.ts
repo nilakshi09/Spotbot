@@ -41,27 +41,7 @@ export function useUploadLogo() {
       const formData = new FormData()
       formData.append('file', file)
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL
-      // The frontend uses cookies instead of getAccessToken based on current codebase context,
-      // I will just use fetch with credentials if needed, or api.post with formData
-      // Actually `api.post` handles auth usually. But for FormData it might need custom headers.
-      // Let's use the standard fetch with credentials.
-      
-      const res = await fetch(
-        `${apiUrl}/api/org/branding/logo`,
-        {
-          method: 'POST',
-          body: formData,
-          credentials: 'include', // Important for cookie auth
-        },
-      )
-
-      if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.error?.message ?? 'Upload failed')
-      }
-
-      return res.json() as Promise<{ logoUrl: string }>
+      return api.postForm<{ logoUrl: string }>('/api/org/branding/logo', formData)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['branding'] })

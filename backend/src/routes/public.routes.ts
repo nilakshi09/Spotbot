@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import { whiteLabelService, DEFAULT_BRANDING } from '../services/white-label.service.js';
 import { getAvailablePlatforms } from '../integrations/platforms.js';
 import { toScanReport } from '../services/scan-report.js';
+import { logoService } from '../services/logo.service.js';
 
 // Public routes — NO authentication required
 export default async function publicRoutes(app: FastifyInstance) {
@@ -17,6 +18,26 @@ export default async function publicRoutes(app: FastifyInstance) {
   app.get('/config', async () => ({
     platforms: getAvailablePlatforms(),
   }));
+
+  // GET /api/public/logos/:orgId
+  // White-label logo stored in Postgres (used on shared reports and in the UI)
+  app.get('/logos/:orgId', async (request: FastifyRequest<{ Params: { orgId: string } }>, reply: FastifyReply) => {
+    const { orgId } = request.params;
+    if (!/^[0-9a-f-]{36}$/i.test(orgId)) throw new NotFoundError('Logo not found');
+
+    const logo = await logoService.get(orgId);
+    if (!logo) throw new NotFoundError('Logo not found');
+
+    return reply
+      .header('Content-Type', logo.mimeType)
+      // URLs carry ?v=<upload time>, so the content for a URL never changes
+      .header('Cache-Control', 'public, max-age=31536000, immutable')
+      .header('Cross-Origin-Resource-Policy', 'cross-origin')
+      .header('X-Content-Type-Options', 'nosniff')
+      // SVGs can contain scripts: never let an uploaded file run anything
+      .header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      .send(logo.data);
+  });
 
   // GET /api/public/reports/:token
   // Returns full report data for a valid share token

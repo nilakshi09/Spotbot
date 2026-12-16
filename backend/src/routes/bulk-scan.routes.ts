@@ -31,8 +31,8 @@ export default async function bulkScanRoutes(app: FastifyInstance) {
     if (maxHandles === 0) {
       throw new AppError(
         402,
-        'PLAN_NOT_SUPPORTED',
         'Bulk scanning requires Starter plan or above',
+        'PLAN_NOT_SUPPORTED',
       )
     }
 

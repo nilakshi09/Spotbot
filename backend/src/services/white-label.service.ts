@@ -2,6 +2,7 @@ import { db } from '../db/client.js'
 import { whiteLabel, organizations } from '../db/schema/index.js'
 import { eq } from 'drizzle-orm'
 import { logger } from '../utils/logger.js'
+import { logoService } from './logo.service.js'
 import { AppError, NotFoundError, ValidationError } from '../middleware/error-handler.js'
 
 // Default Spotbot branding (fallback)
@@ -23,7 +24,7 @@ export type BrandingConfig = typeof DEFAULT_BRANDING
 export class WhiteLabelService {
 
   // Check if org has enterprise plan
-  private async requireEnterprise(orgId: string): Promise<void> {
+  async assertEnterprise(orgId: string): Promise<void> {
     const org = await db.query.organizations.findFirst({
       where: eq(organizations.id, orgId),
       columns: { plan: true },
@@ -34,9 +35,9 @@ export class WhiteLabelService {
     if (org.plan !== 'enterprise') {
       throw new AppError(
         402,
-        'ENTERPRISE_REQUIRED',
         'White label reports require an Enterprise plan. ' +
-        'Contact sales@spotbot.io to upgrade.',
+        'Contact sales to upgrade.',
+        'ENTERPRISE_REQUIRED',
       )
     }
   }
@@ -80,7 +81,7 @@ export class WhiteLabelService {
       hideSpotbotLogo?: boolean
     },
   ): Promise<BrandingConfig> {
-    await this.requireEnterprise(orgId)
+    await this.assertEnterprise(orgId)
 
     // Validate hex colors if provided
     if (updates.primaryColor && !/^#[0-9A-Fa-f]{6}$/.test(
@@ -121,21 +122,22 @@ export class WhiteLabelService {
 
   // Reset branding to Spotbot defaults
   async resetBranding(orgId: string): Promise<void> {
-    await this.requireEnterprise(orgId)
+    await this.assertEnterprise(orgId)
 
     await db
       .delete(whiteLabel)
       .where(eq(whiteLabel.organizationId, orgId))
+    await logoService.remove(orgId)
 
     logger.info({ orgId }, 'White label branding reset to defaults')
   }
 
-  // Upload logo (stores URL after upload to Supabase/S3)
+  // Save the URL of the logo stored by logoService
   async updateLogoUrl(
     orgId: string,
     logoUrl: string,
   ): Promise<void> {
-    await this.requireEnterprise(orgId)
+    await this.assertEnterprise(orgId)
 
     await db
       .insert(whiteLabel)
