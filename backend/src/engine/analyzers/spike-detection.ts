@@ -2,7 +2,14 @@ import { InstagramPost } from '../../integrations/instagram.client.js';
 import { AnalyzerResult, FollowerSnapshot } from '../types.js';
 
 export class SpikeDetectionAnalyzer {
-  analyze(followerHistory: FollowerSnapshot[], posts: InstagramPost[]): AnalyzerResult {
+  // minSpikeGain: smallest absolute daily gain that can count as a spike
+  // (raised for YouTube, whose subscriber counts are rounded).
+  analyze(
+    followerHistory: FollowerSnapshot[],
+    posts: InstagramPost[],
+    options: { minSpikeGain?: number } = {},
+  ): AnalyzerResult {
+    const minSpikeGain = options.minSpikeGain ?? 1000;
     const dataPointCount = followerHistory.length;
 
     let confidence = 0.3;
@@ -50,7 +57,7 @@ export class SpikeDetectionAnalyzer {
       const rollingAvg = window.reduce((a, b) => a + b, 0) / 14;
 
       const gain = dailyGains[i];
-      if (gain > 2 * rollingAvg && gain > 1000) {
+      if (gain > 2 * rollingAvg && gain > minSpikeGain) {
         totalSpikes++;
         const date = followerHistory[i + 1].date; // index shift
 

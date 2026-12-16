@@ -34,6 +34,8 @@ const envSchema = z.object({
   SENTRY_ENVIRONMENT: z.enum(['development', 'staging', 'production']).default('development'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   INTERNAL_METRICS_TOKEN: z.string().optional(),
+  // Shared secret for scheduled-job endpoints (/api/internal/*)
+  CRON_SECRET: z.string().min(16).optional(),
   // Stripe is optional — leave unset to run with billing disabled.
   STRIPE_SECRET_KEY: z.string().startsWith('sk_').optional(),
   STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),

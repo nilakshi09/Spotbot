@@ -5,6 +5,7 @@ initSentry();
 import { buildApp } from './app.js';
 import { env } from './config/env.js';
 import { cleanupExpiredShareTokens, cleanupExpiredInvitations } from './jobs/cleanup.worker.js';
+import { runDailySnapshots, snapshotsDoneToday } from './jobs/snapshot.job.js';
 
 async function main() {
   const app = await buildApp();
@@ -18,6 +19,15 @@ async function main() {
     cleanupExpiredInvitations();
     setInterval(cleanupExpiredShareTokens, 24 * 60 * 60 * 1000);
     setInterval(cleanupExpiredInvitations, 24 * 60 * 60 * 1000);
+
+    // Daily follower snapshots. The main trigger is an external daily cron
+    // (free Render instances sleep), but while the server is awake this also
+    // makes sure the job runs once a day. Accounts already done are skipped.
+    setInterval(() => {
+      if (!snapshotsDoneToday()) {
+        runDailySnapshots().catch((err) => app.log.error({ err }, 'Daily follower snapshots failed'));
+      }
+    }, 3 * 60 * 60 * 1000);
 
     // Start scan worker in same process
     async function startWorker() {

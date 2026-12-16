@@ -21,6 +21,7 @@ import bulkScanRoutes from './routes/bulk-scan.routes.js';
 import whiteLabelRoutes from './routes/white-label.routes.js';
 import apiKeyRoutes from './routes/api-key.routes.js';
 import salesLeadRoutes from './routes/sales-lead.routes.js';
+import internalRoutes from './routes/internal.routes.js';
 export async function buildApp() {
   const app = Fastify({
     ignoreTrailingSlash: true,
@@ -133,6 +134,7 @@ export async function buildApp() {
   await app.register(whiteLabelRoutes, { prefix: '/api/org' });
   await app.register(apiKeyRoutes, { prefix: '/api/keys' });
   await app.register(salesLeadRoutes, { prefix: '/api/sales' });
+  await app.register(internalRoutes, { prefix: '/api/internal' });
 
   return app;
 }

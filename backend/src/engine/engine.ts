@@ -9,6 +9,7 @@ import { CommentSentimentAnalyzer } from './analyzers/comment-sentiment.js';
 import { SpikeDetectionAnalyzer } from './analyzers/spike-detection.js';
 import { computeCompositeScore, classifyRisk, estimateRealReach, generateRiskSummary } from './scoring.js';
 import { getYouTubeBenchmark } from './benchmarks.js';
+import { buildDailySeries, youtubeRoundingStep } from './history.js';
 
 export type ProgressCallback = (step: string, stepsCompleted: number, totalSteps: number) => Promise<void> | void;
 
@@ -42,11 +43,12 @@ export class FraudEngine {
     // 1. Fetch profile + recent posts (one Business Discovery call) and our
     //    own stored follower history
     await onProgress?.('fetching_profile', 0, totalSteps);
-    const [account, followerHistory] = await Promise.all([
+    const [account, storedHistory] = await Promise.all([
       this.instagram.getAccount(handle, 20),
       this.loadHistory('instagram', handle),
     ]);
     const { profile, posts } = account;
+    const followerHistory = buildDailySeries(storedHistory, profile.followers);
 
     // 2. Run the analyzers
     await onProgress?.('analyzing_engagement', 2, totalSteps);
@@ -67,7 +69,7 @@ export class FraudEngine {
     };
 
     await onProgress?.('computing_score', 5, totalSteps);
-    return this.finalize(profile, { growthVelocity, engagementRate, commentSentiment, spikeDetection });
+    return this.finalize(profile, { growthVelocity, engagementRate, commentSentiment, spikeDetection }, followerHistory);
   }
 
   // ── YouTube ─────────────────────────────────────────────────────────────
@@ -80,7 +82,7 @@ export class FraudEngine {
     const channel = await youtube.getChannel(handle);
 
     await onProgress?.('fetching_videos', 1, totalSteps);
-    const [videos, followerHistory] = await Promise.all([
+    const [videos, storedHistory] = await Promise.all([
       youtube.getRecentVideos(channel.uploadsPlaylistId, 20),
       this.loadHistory('youtube', handle),
     ]);
@@ -93,9 +95,15 @@ export class FraudEngine {
     const mappedPosts = mapYouTubePosts(videos);
     const mappedComments = mapYouTubeComments(comments);
 
+    const followerHistory = buildDailySeries(storedHistory, channel.subscribers);
+    // Subscriber counts are rounded, so only jumps of 2+ rounding steps count
+    const roundingStep = youtubeRoundingStep(channel.subscribers);
+
     // 3. Run analyzers
     await onProgress?.('analyzing_engagement', 3, totalSteps);
-    const growthVelocity = new GrowthVelocityAnalyzer().analyze(followerHistory);
+    const growthVelocity = new GrowthVelocityAnalyzer().analyze(followerHistory, {
+      minDailyGain: Math.max(500, 2 * roundingStep),
+    });
     const engagementRate = new EngagementBenchmarkAnalyzer().analyzeYouTube(
       channel,
       videos,
@@ -104,10 +112,12 @@ export class FraudEngine {
 
     await onProgress?.('analyzing_comments', 4, totalSteps);
     const commentSentiment = await new CommentSentimentAnalyzer(this.openai).analyze(mappedComments);
-    const spikeDetection = new SpikeDetectionAnalyzer().analyze(followerHistory, mappedPosts);
+    const spikeDetection = new SpikeDetectionAnalyzer().analyze(followerHistory, mappedPosts, {
+      minSpikeGain: Math.max(1000, 2 * roundingStep),
+    });
 
     await onProgress?.('computing_score', 5, totalSteps);
-    return this.finalize(profile, { growthVelocity, engagementRate, commentSentiment, spikeDetection });
+    return this.finalize(profile, { growthVelocity, engagementRate, commentSentiment, spikeDetection }, followerHistory);
   }
 
   // ── Shared ──────────────────────────────────────────────────────────────
@@ -120,7 +130,7 @@ export class FraudEngine {
     }
   }
 
-  private finalize(profile: ProfileData, signals: Signals): FraudAnalysisResult {
+  private finalize(profile: ProfileData, signals: Signals, followerHistory: FollowerSnapshot[]): FraudAnalysisResult {
     // A signal with confidence 0 had no data. If none had data, any score
     // would be made up, so fail the scan instead of reporting "low risk".
     if (Object.values(signals).every((s) => s.confidence === 0)) {
@@ -134,6 +144,6 @@ export class FraudEngine {
     const realReach = estimateRealReach(profile.followers, fraudScore);
     const summary = generateRiskSummary(fraudScore, riskLevel, signals);
 
-    return { fraudScore, riskLevel, realReach, summary, signals, profile };
+    return { fraudScore, riskLevel, realReach, summary, signals, profile, followerHistory };
   }
 }

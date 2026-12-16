@@ -43,4 +43,6 @@ export interface FraudAnalysisResult {
     spikeDetection: AnalyzerResult;
   };
   profile: ProfileData;
+  /** Daily follower series used for the growth/spike signals (oldest first) */
+  followerHistory: FollowerSnapshot[];
 }

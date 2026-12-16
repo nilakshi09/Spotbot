@@ -1,7 +1,10 @@
 import { AnalyzerResult, FollowerSnapshot } from '../types.js';
 
 export class GrowthVelocityAnalyzer {
-  analyze(followerHistory: FollowerSnapshot[]): AnalyzerResult {
+  // minDailyGain: smallest absolute daily gain that can count as an anomaly
+  // (raised for YouTube, whose subscriber counts are rounded).
+  analyze(followerHistory: FollowerSnapshot[], options: { minDailyGain?: number } = {}): AnalyzerResult {
+    const minDailyGain = options.minDailyGain ?? 500;
     const dataPointCount = followerHistory.length;
     
     // Confidence based on data availability
@@ -14,7 +17,7 @@ export class GrowthVelocityAnalyzer {
       return {
         score: 0,
         confidence: 0, // no data: leave this signal out of the score
-        summary: `Not enough follower history yet (${dataPointCount} of 7+ days needed). SpotBot records history each time an account is scanned.`,
+        summary: `Not enough follower history yet (${dataPointCount} of 7+ days needed). SpotBot records the count daily after the first scan.`,
         details: { dataPointCount }
       };
     }
@@ -63,7 +66,7 @@ export class GrowthVelocityAnalyzer {
       const threshold = rMean + 3 * rStd;
 
       // only flag if spike is > 500 followers in absolute terms
-      if (rates[i] > threshold && dailyGains[i] > 500) {
+      if (rates[i] > threshold && dailyGains[i] > minDailyGain) {
         anomalies++;
         anomalyDays.push(followerHistory[i + 1].date);
         anomalyMagnitudes.push(dailyGains[i]);

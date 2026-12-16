@@ -170,6 +170,23 @@ export class YouTubeClient {
     };
   }
 
+  // Current subscriber counts for many channels — 1 unit per 50 channels.
+  // Used by the daily follower-history job. Missing/deleted channels are omitted.
+  async getSubscriberCounts(channelIds: string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    for (let i = 0; i < channelIds.length; i += 50) {
+      const batch = channelIds.slice(i, i + 50);
+      const data = await this.get<{ items?: { id: string; statistics?: { subscriberCount?: string } }[] }>(
+        'channels',
+        { part: 'statistics', id: batch.join(','), maxResults: '50' },
+      );
+      for (const item of data.items ?? []) {
+        counts.set(item.id, parseInt(item.statistics?.subscriberCount ?? '0', 10));
+      }
+    }
+    return counts;
+  }
+
   // Get the channel's most recent videos with statistics — 2 units
   async getRecentVideos(uploadsPlaylistId: string, count: number = 20): Promise<YouTubeVideo[]> {
     try {

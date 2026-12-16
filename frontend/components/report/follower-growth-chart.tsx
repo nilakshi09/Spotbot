@@ -55,11 +55,14 @@ export default function FollowerGrowthChart({
   const strokeColor = isYouTube ? '#ef4444' : '#00d4c8';
   const gradientId = `followerGradient-${platform}`;
 
-  const isEmpty = !data || data.length === 0;
+  // One point is just today's count — not a trend yet
+  const isEmpty = !data || data.length < 2;
+  const followerWord = isYouTube ? 'subscriber' : 'follower';
 
-  const emptyMessage = isYouTube
-    ? 'Subscriber growth tracking coming soon'
-    : 'Historical follower data unavailable';
+  const emptyMessage =
+    data && data.length === 1
+      ? `${followerWord[0].toUpperCase()}${followerWord.slice(1)} history starts today. SpotBot records the count daily, so this chart fills in over the coming days.`
+      : `No ${followerWord} history yet. SpotBot records the count daily after an account's first scan.`;
 
   return (
     <div className="bg-[#0d1117] border border-white/10 rounded-2xl p-6">
@@ -72,10 +75,8 @@ export default function FollowerGrowthChart({
       </div>
 
       {isEmpty ? (
-        <div className="flex items-center justify-center h-[300px]">
-          <p className={`text-sm ${isYouTube ? 'text-[#8899aa]' : 'text-[#8899aa]'}`}>
-            {emptyMessage}
-          </p>
+        <div className="flex items-center justify-center h-[300px] px-6">
+          <p className="text-sm text-[#8899aa] text-center max-w-xs">{emptyMessage}</p>
         </div>
       ) : (
         <ResponsiveContainer width="100%" height={300}>
@@ -109,6 +110,12 @@ export default function FollowerGrowthChart({
             />
           </AreaChart>
         </ResponsiveContainer>
+      )}
+      {!isEmpty && (
+        <p className="text-xs text-[#8899aa] mt-3">
+          {data!.length} days of SpotBot&apos;s own daily records. Days without a record are estimated
+          from the days around them.
+        </p>
       )}
     </div>
   );

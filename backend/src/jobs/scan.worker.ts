@@ -13,6 +13,7 @@ import { captureMessage } from '../config/sentry.js';
 import { track } from '../utils/metrics.js';
 import { businessLogger, logger } from '../utils/logger.js';
 import { bulkScanService } from '../services/bulk-scan.service.js';
+import { followerHistoryService } from '../services/follower-history.service.js';
 
 const instagramClient = new InstagramClient();
 const openAIClient = new OpenAIClient();
@@ -46,7 +47,9 @@ async function processScan(data: ScanJobData) {
     await updateProgress(scanId, 'initializing', 0, 6);
 
     // 2. Run fraud engine with progress callbacks, with a last-resort timeout
-    const engine = new FraudEngine(instagramClient, openAIClient);
+    const engine = new FraudEngine(instagramClient, openAIClient, (p, h) =>
+      followerHistoryService.getHistory(p, h, 90),
+    );
     let timer: NodeJS.Timeout | undefined;
     const result = await Promise.race([
       engine.analyze(platform, handle, (step, stepsCompleted, totalSteps) =>
@@ -68,9 +71,18 @@ async function processScan(data: ScanJobData) {
       realReach: result.realReach,
       subScores: result.signals,
       profileData: result.profile,
+      // The follower series this score was based on (drawn by the report chart)
+      rawData: { followerHistory: result.followerHistory },
       errorMessage: null,
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
     }).where(eq(scans.id, scanId));
+
+    // Save today's follower count to build history for future scans.
+    // Best-effort: a failure here must not fail the scan.
+    const channelId = (result.profile as { extraData?: { channelId?: string } }).extraData?.channelId;
+    await followerHistoryService
+      .recordSnapshot(platform, handle, result.profile.followers, channelId)
+      .catch((err) => logger.warn({ err, scanId }, 'Failed to record follower snapshot'));
 
     // 4. Cache result in Redis (key: scan:{platform}:{handle})
     await redis.setex(

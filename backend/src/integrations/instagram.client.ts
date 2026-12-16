@@ -72,21 +72,16 @@ export class InstagramClient {
     return Boolean(env.INSTAGRAM_ACCESS_TOKEN && env.INSTAGRAM_BUSINESS_ACCOUNT_ID);
   }
 
-  async getAccount(handle: string, postCount: number = 20): Promise<InstagramAccount> {
+  // One Business Discovery call for `username`, requesting `fields`
+  private async discover(username: string, fields: string) {
     if (!this.isConfigured) {
       throw new Error('Instagram scanning is not configured on this server yet');
     }
 
-    const username = handle.replace(/^@/, '').trim();
-    const fields =
-      `business_discovery.username(${username})` +
-      `{username,name,biography,website,followers_count,follows_count,media_count,profile_picture_url,` +
-      `media.limit(${postCount}){id,timestamp,like_count,comments_count,caption}}`;
-
     const url = new URL(
       `https://graph.facebook.com/${env.META_GRAPH_API_VERSION}/${env.INSTAGRAM_BUSINESS_ACCOUNT_ID}`,
     );
-    url.searchParams.set('fields', fields);
+    url.searchParams.set('fields', `business_discovery.username(${username}){${fields}}`);
     url.searchParams.set('access_token', env.INSTAGRAM_ACCESS_TOKEN!);
 
     const res = await fetch(url.toString());
@@ -95,11 +90,25 @@ export class InstagramClient {
     if (body.error || !res.ok) {
       throw this.toError(body.error, username, res.status);
     }
-
-    const account = body.business_discovery;
-    if (!account) {
+    if (!body.business_discovery) {
       throw new Error(`Instagram account @${username} not found`);
     }
+    return body.business_discovery;
+  }
+
+  /** Just the follower count — used by the daily follower-history job. */
+  async getFollowerCount(handle: string): Promise<number> {
+    const account = await this.discover(handle.replace(/^@/, '').trim(), 'followers_count');
+    return account.followers_count ?? 0;
+  }
+
+  async getAccount(handle: string, postCount: number = 20): Promise<InstagramAccount> {
+    const username = handle.replace(/^@/, '').trim();
+    const account = await this.discover(
+      username,
+      'username,name,biography,website,followers_count,follows_count,media_count,profile_picture_url,' +
+        `media.limit(${postCount}){id,timestamp,like_count,comments_count,caption}`,
+    );
 
     const media = account.media?.data ?? [];
     const withLikes = media.filter((m) => typeof m.like_count === 'number');
