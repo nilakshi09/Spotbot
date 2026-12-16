@@ -54,10 +54,15 @@ export interface EngagementRateDetails {
 }
 
 export interface FraudSignal {
+  key?: string;
   label: string;
   value: string;
   risk: 'low' | 'medium' | 'high';
   description?: string;
+  score?: number;
+  confidence?: number;
+  /** True when there was no data for this signal; it is left out of the score */
+  insufficientData?: boolean;
 }
 
 export interface FollowerHistoryPoint {
@@ -77,6 +82,11 @@ export interface ScanResult {
   profile?: ScanProfile;
   fraudScore?: number;
   riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  riskSummary?: string;
+  dataQuality?: 'full' | 'partial';
+  signalsUsed?: number;
+  signalsTotal?: number;
+  errorMessage?: string;
   signals?: FraudSignal[];
   engagementDetails?: EngagementRateDetails;
   followerHistory?: FollowerHistoryPoint[];

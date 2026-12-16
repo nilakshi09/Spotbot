@@ -1,6 +1,5 @@
 import { InstagramPost } from '../../integrations/instagram.client.js';
-import { FollowerSnapshot } from '../../integrations/socialblade.client.js';
-import { AnalyzerResult } from '../types.js';
+import { AnalyzerResult, FollowerSnapshot } from '../types.js';
 
 export class SpikeDetectionAnalyzer {
   analyze(followerHistory: FollowerSnapshot[], posts: InstagramPost[]): AnalyzerResult {
@@ -14,8 +13,8 @@ export class SpikeDetectionAnalyzer {
     if (dataPointCount < 14) {
       return {
         score: 0,
-        confidence,
-        summary: "Insufficient data for spike detection (needs 14+ days)",
+        confidence: 0, // no data: leave this signal out of the score
+        summary: `Not enough follower history yet (${dataPointCount} of 14+ days needed).`,
         details: { totalSpikes: 0 }
       };
     }

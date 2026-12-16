@@ -7,6 +7,7 @@ import { scanQueue } from '../jobs/queue.js';
 import { quotaService } from './quota.service.js';
 import { ScanLimitError } from '../middleware/quota.middleware.js';
 import { AppError, NotFoundError } from '../middleware/error-handler.js';
+import { assertPlatformAvailable } from '../integrations/platforms.js';
 
 export class ScanService {
   async createScan(userId: string, orgId: string, platform: 'instagram' | 'youtube', handle: string) {
@@ -19,6 +20,8 @@ export class ScanService {
     if (!handleRegex.test(cleanHandle)) {
       throw new AppError(400, `Invalid ${platform} handle format`, 'VALIDATION_ERROR');
     }
+
+    assertPlatformAvailable(platform);
 
     // 1. Normalize handle (lowercase, strip @ prefix)
     const normalizedHandle = cleanHandle.toLowerCase();

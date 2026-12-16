@@ -1,5 +1,4 @@
-import { FollowerSnapshot } from '../../integrations/socialblade.client.js';
-import { AnalyzerResult } from '../types.js';
+import { AnalyzerResult, FollowerSnapshot } from '../types.js';
 
 export class GrowthVelocityAnalyzer {
   analyze(followerHistory: FollowerSnapshot[]): AnalyzerResult {
@@ -14,8 +13,8 @@ export class GrowthVelocityAnalyzer {
     if (dataPointCount < 7) {
       return {
         score: 0,
-        confidence: 0.3, // Forced confidence for insufficient data
-        summary: "Insufficient data",
+        confidence: 0, // no data: leave this signal out of the score
+        summary: `Not enough follower history yet (${dataPointCount} of 7+ days needed). SpotBot records history each time an account is scanned.`,
         details: { dataPointCount }
       };
     }

@@ -18,6 +18,7 @@ import type { ScanResult, Platform } from '@/types/scan';
 import { useRouter } from 'next/navigation';
 import { timeAgo } from '@/lib/format';
 import { CacheIndicator } from '@/components/report/cache-indicator';
+import { SignalCards, DataQualityNote } from '@/components/report/signal-cards';
 import { useCreateScan } from '@/hooks/use-create-scan';
 
 const fadeUp = {
@@ -144,9 +145,12 @@ export default function ScanResultPage() {
         <motion.div {...fadeUp} className="bg-[#0d1117] border border-red-500/20 rounded-2xl p-12 text-center">
           <AlertTriangle className="w-12 h-12 text-red-400 mx-auto mb-4" />
           <h2 className="text-xl font-medium text-white mb-2">Scan Failed</h2>
-          <p className="text-muted text-sm mb-6">
-            We couldn&apos;t analyze @{scan.handle}. The account may be private or unavailable.
+          <p className="text-muted text-sm mb-6 max-w-md mx-auto">
+            {scan.errorMessage
+              ? scan.errorMessage
+              : `We couldn't analyze @${scan.handle}. The account may be private or unavailable.`}
           </p>
+          <p className="text-gray-500 text-xs mb-6">This scan did not count against your quota.</p>
           <Link
             href="/scan"
             className="inline-flex items-center gap-2 text-cyan-400 hover:text-cyan-300 text-sm"
@@ -295,44 +299,26 @@ function ScanReportContent({
         </motion.div>
       )}
 
+      {/* Summary */}
+      {scan.riskSummary && (
+        <motion.div
+          {...fadeUp}
+          transition={{ delay: 0.15, ...fadeUp.transition }}
+          className={`mt-6 border-l-4 rounded-r-xl p-5 ${getRiskBg(scan.riskLevel)}`}
+        >
+          <p className="text-gray-200 text-sm leading-relaxed">{scan.riskSummary}</p>
+        </motion.div>
+      )}
+
       {/* Signal Cards */}
       {scan.signals && scan.signals.length > 0 && (
         <motion.div
           {...fadeUp}
           transition={{ delay: 0.2, ...fadeUp.transition }}
-          className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6"
+          className="mt-6"
         >
-          {scan.signals.map((signal, i) => (
-            <div
-              key={i}
-              className={`bg-[#0d1117] border rounded-xl p-4 ${
-                signal.risk === 'high'
-                  ? 'border-red-500/20'
-                  : signal.risk === 'medium'
-                  ? 'border-yellow-500/20'
-                  : 'border-green-500/20'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-sm font-medium text-white">{signal.label}</span>
-                <span
-                  className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full ${
-                    signal.risk === 'high'
-                      ? 'bg-red-400/10 text-red-400'
-                      : signal.risk === 'medium'
-                      ? 'bg-yellow-400/10 text-yellow-400'
-                      : 'bg-green-400/10 text-green-400'
-                  }`}
-                >
-                  {signal.risk}
-                </span>
-              </div>
-              <p className="text-sm text-muted">{signal.value}</p>
-              {signal.description && (
-                <p className="text-xs text-muted/70 mt-1">{signal.description}</p>
-              )}
-            </div>
-          ))}
+          <SignalCards signals={scan.signals} />
+          <DataQualityNote used={scan.signalsUsed} total={scan.signalsTotal} />
         </motion.div>
       )}
 

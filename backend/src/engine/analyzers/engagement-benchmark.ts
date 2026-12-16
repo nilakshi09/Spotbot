@@ -83,7 +83,7 @@ export class EngagementBenchmarkAnalyzer {
     if (videos.length === 0) {
       return {
         score: 0,
-        confidence: 0.3,
+        confidence: 0,
         summary: 'No videos available for analysis',
         details: {},
       };
@@ -97,7 +97,7 @@ export class EngagementBenchmarkAnalyzer {
     if (totalViews === 0) {
       return {
         score: 0,
-        confidence: 0.3,
+        confidence: 0,
         summary: 'No views data available',
         details: {},
       };

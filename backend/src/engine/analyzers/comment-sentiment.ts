@@ -16,8 +16,8 @@ export class CommentSentimentAnalyzer {
     if (totalAnalyzed === 0) {
       return {
         score: 0,
-        confidence: 0.5,
-        summary: "No comments to analyze",
+        confidence: 0, // no data: leave this signal out of the score
+        summary: "No comments were available to analyze.",
         details: { totalAnalyzed: 0 }
       };
     }

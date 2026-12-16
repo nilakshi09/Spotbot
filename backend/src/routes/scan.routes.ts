@@ -9,6 +9,7 @@ import { db } from '../db/client.js';
 import { reports } from '../db/schema/reports.js';
 import { eq } from 'drizzle-orm';
 import { env } from '../config/env.js';
+import { toScanReport } from '../services/scan-report.js';
 
 const scanService = new ScanService();
 import { redis } from '../config/redis.js';
@@ -88,23 +89,7 @@ export default async function scanRoutes(app: FastifyInstance) {
       );
 
       return reply.send({
-        id: scan.id,
-        status: scan.status,
-        platform: scan.platform,
-        handle: scan.handle,
-        fraudScore: scan.fraudScore || 0,
-        riskLevel: scan.riskLevel || 'low',
-        realReach: scan.realReach || 0,
-        cached: false,
-        dataQuality: 'full',
-        riskSummary: 'Analysis complete based on multiple signals',
-        profile: scan.profileData || {
-          displayName: '', followers: 0, following: 0, posts: 0, bio: '', profilePictureUrl: '', isVerified: false, category: ''
-        },
-        signals: scan.subScores || {},
-        followerHistory: (scan.rawData as { followerHistory?: unknown[] })?.followerHistory || [],
-        createdAt: scan.createdAt,
-        expiresAt: scan.expiresAt,
+        ...toScanReport(scan),
         shareStatus: {
           isShared,
           shareUrl: isShared

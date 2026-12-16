@@ -7,7 +7,6 @@ import { redis } from '../config/redis.js';
 import { scanQueue, UnrecoverableError, type ScanJobData } from './queue.js';
 import { FraudEngine } from '../engine/engine.js';
 import { InstagramClient } from '../integrations/instagram.client.js';
-import { SocialBladeClient } from '../integrations/socialblade.client.js';
 import { OpenAIClient } from '../integrations/openai.client.js';
 import { quotaService } from '../services/quota.service.js';
 import { captureMessage } from '../config/sentry.js';
@@ -16,7 +15,6 @@ import { businessLogger, logger } from '../utils/logger.js';
 import { bulkScanService } from '../services/bulk-scan.service.js';
 
 const instagramClient = new InstagramClient();
-const socialBladeClient = new SocialBladeClient();
 const openAIClient = new OpenAIClient();
 
 const SCAN_TIMEOUT_MS = 80_000;
@@ -48,7 +46,7 @@ async function processScan(data: ScanJobData) {
     await updateProgress(scanId, 'initializing', 0, 6);
 
     // 2. Run fraud engine with progress callbacks, with a last-resort timeout
-    const engine = new FraudEngine(instagramClient, socialBladeClient, openAIClient);
+    const engine = new FraudEngine(instagramClient, openAIClient);
     let timer: NodeJS.Timeout | undefined;
     const result = await Promise.race([
       engine.analyze(platform, handle, (step, stepsCompleted, totalSteps) =>
@@ -107,7 +105,7 @@ async function processScan(data: ScanJobData) {
   } catch (error: unknown) {
     const err = error instanceof Error ? error : new Error(String(error));
     // Errors that retrying cannot fix: fail straight away
-    if (/Authentication failed|not found|Invalid .* handle|not configured|quota exceeded/i.test(err.message)) {
+    if (/Authentication failed|not found|Invalid .* handle|not configured|quota exceeded|Not enough public data/i.test(err.message)) {
       throw new UnrecoverableError(err.message);
     }
     // Keep the progress key on transient failure so the UI doesn't drop back to step 0

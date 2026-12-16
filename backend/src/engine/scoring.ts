@@ -45,7 +45,17 @@ export function generateRiskSummary(
   signals: Record<string, AnalyzerResult>
 ): string {
   if (riskLevel === 'low') {
-    return "This account shows minimal signs of audience manipulation. Growth is steady and engagement appears organic.";
+    // Only describe what was actually measured
+    const measured = (key: string) => (signals[key]?.confidence ?? 0) > 0;
+    const findings: string[] = [];
+    if (measured('growthVelocity') || measured('spikeDetection')) findings.push('growth is steady');
+    if (measured('engagementRate')) findings.push('engagement is in the normal range');
+    if (measured('commentSentiment')) findings.push('comments look authentic');
+
+    const detail = findings.length
+      ? ` ${findings.join(', ').replace(/^./, (c) => c.toUpperCase())}.`
+      : '';
+    return `This account shows minimal signs of audience manipulation.${detail}`;
   }
 
   const sentences = [];

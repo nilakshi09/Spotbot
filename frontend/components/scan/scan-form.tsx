@@ -9,11 +9,21 @@ import { UpgradeWall } from '../billing/upgrade-wall';
 import { useDashboardStats } from '@/hooks/use-dashboard-stats';
 import { getLabel } from '@/lib/platform-labels';
 import type { Platform } from '@/types/scan';
+import { useAvailablePlatforms } from '@/hooks/use-platforms';
 
 export function ScanForm() {
   const [handle, setHandle] = useState('');
-  const [platform, setPlatform] = useState<Platform>('instagram');
+  const [chosenPlatform, setPlatform] = useState<Platform>('instagram');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Platforms the server can't scan yet are disabled. If the default choice
+  // isn't available, fall back to one that is.
+  const { data: available } = useAvailablePlatforms();
+  const isAvailable = (p: Platform) => available?.[p] ?? true;
+  const platform: Platform =
+    !isAvailable(chosenPlatform) && isAvailable(chosenPlatform === 'instagram' ? 'youtube' : 'instagram')
+      ? (chosenPlatform === 'instagram' ? 'youtube' : 'instagram')
+      : chosenPlatform;
   const router = useRouter();
   
   const [showUpgradeWall, setShowUpgradeWall] = useState(false);
@@ -73,7 +83,9 @@ export function ScanForm() {
             <button
               type="button"
               onClick={() => setPlatform('instagram')}
-              className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 transition-all duration-200 cursor-pointer ${
+              disabled={!isAvailable('instagram')}
+              title={!isAvailable('instagram') ? 'Instagram scanning is not set up yet' : undefined}
+              className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 transition-all duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
                 platform === 'instagram'
                   ? 'border-indigo-500 bg-indigo-500/10 text-white'
                   : 'border-white/10 bg-[#0d1117] text-muted hover:border-white/20 hover:text-white'
@@ -85,7 +97,9 @@ export function ScanForm() {
             <button
               type="button"
               onClick={() => setPlatform('youtube')}
-              className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 transition-all duration-200 cursor-pointer ${
+              disabled={!isAvailable('youtube')}
+              title={!isAvailable('youtube') ? 'YouTube scanning is not set up yet' : undefined}
+              className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 transition-all duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
                 platform === 'youtube'
                   ? 'border-red-500 bg-red-500/10 text-white'
                   : 'border-white/10 bg-[#0d1117] text-muted hover:border-white/20 hover:text-white'

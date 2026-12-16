@@ -8,6 +8,7 @@ import { redis } from '../config/redis.js'
 import type { BulkHandle } from '../db/schema/bulk-scans.js'
 import { AppError, NotFoundError, ValidationError } from '../middleware/error-handler.js'
 import { ScanLimitError } from '../middleware/quota.middleware.js'
+import { assertPlatformAvailable } from '../integrations/platforms.js'
 
 interface BulkProgressResult {
   scanId: string
@@ -58,6 +59,11 @@ export class BulkScanService {
 
     // Limit handles to plan maximum
     const limitedHandles = handles.slice(0, maxHandles)
+
+    // Fail before using any quota if a platform in the file isn't set up
+    for (const platform of new Set(limitedHandles.map((h) => h.platform))) {
+      assertPlatformAvailable(platform)
+    }
 
     // Check quota — will this exceed the monthly limit?
     const quotaStatus = await quotaService.getQuotaStatus(orgId)

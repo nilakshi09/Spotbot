@@ -1,3 +1,16 @@
+import { env } from '../config/env.js';
+import { logger } from '../utils/logger.js';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Instagram via the Graph API "Business Discovery" endpoint (free).
+//
+// Using your own Instagram Business/Creator account, it returns public data
+// about any other Business or Creator account: profile, follower count, and
+// recent posts with like/comment counts. It does NOT return comment text, and
+// it cannot see personal accounts. One scan = one API call; the limit is
+// ~200 calls per hour per token. Setup steps: docs/instagram-setup.md
+// ─────────────────────────────────────────────────────────────────────────────
+
 export interface InstagramProfile {
   displayName: string;
   handle: string;
@@ -24,72 +37,123 @@ export interface InstagramComment {
   timestamp: string;
 }
 
-export class InstagramClient {
+export interface InstagramAccount {
+  profile: InstagramProfile;
+  posts: InstagramPost[];
+  /** Posts whose owner hid the like count (excluded from `posts`) */
+  hiddenLikePosts: number;
+}
 
-  async getProfile(handle: string): Promise<InstagramProfile> {
-    // Generate consistent mock data based on handle
-    const seed = handle.length
-    const followers = 50000 + (seed * 37891) % 900000
-    const following = 500 + (seed * 123) % 2000
-    const posts = 100 + (seed * 47) % 800
+interface BusinessDiscoveryResponse {
+  business_discovery?: {
+    username?: string;
+    name?: string;
+    biography?: string;
+    website?: string;
+    followers_count?: number;
+    follows_count?: number;
+    media_count?: number;
+    profile_picture_url?: string;
+    media?: {
+      data?: {
+        id: string;
+        timestamp?: string;
+        like_count?: number;
+        comments_count?: number;
+        caption?: string;
+      }[];
+    };
+  };
+  error?: { message?: string; code?: number; error_subcode?: number };
+}
+
+export class InstagramClient {
+  get isConfigured(): boolean {
+    return Boolean(env.INSTAGRAM_ACCESS_TOKEN && env.INSTAGRAM_BUSINESS_ACCOUNT_ID);
+  }
+
+  async getAccount(handle: string, postCount: number = 20): Promise<InstagramAccount> {
+    if (!this.isConfigured) {
+      throw new Error('Instagram scanning is not configured on this server yet');
+    }
+
+    const username = handle.replace(/^@/, '').trim();
+    const fields =
+      `business_discovery.username(${username})` +
+      `{username,name,biography,website,followers_count,follows_count,media_count,profile_picture_url,` +
+      `media.limit(${postCount}){id,timestamp,like_count,comments_count,caption}}`;
+
+    const url = new URL(
+      `https://graph.facebook.com/${env.META_GRAPH_API_VERSION}/${env.INSTAGRAM_BUSINESS_ACCOUNT_ID}`,
+    );
+    url.searchParams.set('fields', fields);
+    url.searchParams.set('access_token', env.INSTAGRAM_ACCESS_TOKEN!);
+
+    const res = await fetch(url.toString());
+    const body = (await res.json()) as BusinessDiscoveryResponse;
+
+    if (body.error || !res.ok) {
+      throw this.toError(body.error, username, res.status);
+    }
+
+    const account = body.business_discovery;
+    if (!account) {
+      throw new Error(`Instagram account @${username} not found`);
+    }
+
+    const media = account.media?.data ?? [];
+    const withLikes = media.filter((m) => typeof m.like_count === 'number');
 
     return {
-      displayName: handle.charAt(0).toUpperCase() + handle.slice(1),
-      handle,
-      followers,
-      following,
-      posts, // Kept as 'posts' to match the interface instead of 'postCount'
-      bio: '✨ Content Creator | Brand Ambassador | DM for collabs',
-      profilePictureUrl: '',
-      isVerified: followers > 500000,
-      category: ['fitness', 'beauty', 'travel', 'food', 'tech'][seed % 5],
+      profile: {
+        displayName: account.name || account.username || username,
+        handle: account.username ?? username,
+        followers: account.followers_count ?? 0,
+        following: account.follows_count ?? 0,
+        posts: account.media_count ?? 0,
+        bio: account.biography ?? '',
+        profilePictureUrl: account.profile_picture_url ?? '',
+        isVerified: false, // not exposed by Business Discovery
+        category: '', // not exposed; the engine detects the niche from the bio
+      },
+      posts: withLikes.map((m) => ({
+        id: m.id,
+        timestamp: m.timestamp ?? '',
+        likes: m.like_count ?? 0,
+        commentsCount: m.comments_count ?? 0,
+        caption: m.caption ?? '',
+      })),
+      hiddenLikePosts: media.length - withLikes.length,
+    };
+  }
+
+  // Turn Graph API errors into messages a user can act on. The scan worker
+  // treats "not found", "not configured" and "Authentication failed" as final
+  // (no retries); anything else (rate limits, outages) is retried.
+  private toError(
+    error: BusinessDiscoveryResponse['error'],
+    username: string,
+    status: number,
+  ): Error {
+    const code = error?.code;
+    const message = error?.message ?? `HTTP ${status}`;
+    logger.warn({ code, subcode: error?.error_subcode, message, username }, 'Instagram Graph API error');
+
+    if (code === 190) {
+      return new Error(
+        'Authentication failed: the Instagram access token is invalid or expired. Generate a new one (see docs/instagram-setup.md).',
+      );
     }
-  }
-
-  async getRecentPosts(handle: string, count: number = 20): Promise<InstagramPost[]> {
-    const seed = handle.length
-    const followers = 50000 + (seed * 37891) % 900000
-    // Low engagement rate for high-follower accounts (suspicious)
-    const baseEngagement = followers > 500000 ? 0.008 : 0.025
-
-    return Array.from({ length: count }, (_, i) => ({
-      id: `post_${handle}_${i}`,
-      timestamp: new Date(
-        Date.now() - i * 2 * 24 * 60 * 60 * 1000
-      ).toISOString(),
-      likes: Math.floor(followers * baseEngagement * (0.8 + Math.random() * 0.4)),
-      commentsCount: Math.floor(followers * baseEngagement * 0.05),
-      caption: `Post ${i + 1} caption here ✨ #lifestyle #content`,
-    }))
-  }
-
-  async getComments(handle: string, postCount: number = 10): Promise<InstagramComment[]> {
-    const seed = handle.length
-    // Generate mix of authentic and bot comments
-    const botRatio = 0.3 + (seed % 5) * 0.08
-
-    const botPhrases = [
-      'Great post! 🔥', 'Love this! ❤️', 'Amazing! 💯',
-      '🔥🔥🔥', 'So good!', 'Wow! 😍', '👏👏👏',
-      'Follow me back!', 'Check my page!', '💕💕',
-    ]
-    const authenticPhrases = [
-      'This is exactly what I needed to see today!',
-      'Where did you get that? Looks amazing on you',
-      'I tried this recipe and it turned out great!',
-      'Been following you for 2 years, love your content',
-      'This place looks incredible, adding to my bucket list',
-      'Your editing style has improved so much lately',
-    ]
-
-    return Array.from({ length: postCount }, (_, i) => ({
-      text: Math.random() < botRatio
-        ? botPhrases[i % botPhrases.length]
-        : authenticPhrases[i % authenticPhrases.length],
-      username: `user_${handle}_${i}`,
-      timestamp: new Date().toISOString(),
-    }))
+    if (code === 110 || error?.error_subcode === 2207013 || /cannot find user|invalid user/i.test(message)) {
+      return new Error(
+        `Instagram account @${username} not found, or it is a personal account. Only public Business and Creator accounts can be scanned.`,
+      );
+    }
+    if (code === 4 || code === 17 || code === 32 || code === 613) {
+      return new Error('Instagram API rate limit reached. The scan will retry shortly.');
+    }
+    return new Error(`Instagram API error: ${message}`);
   }
 }
 
-export const instagramClient = new InstagramClient()
+export const instagramClient = new InstagramClient();

@@ -1,9 +1,8 @@
 import { InstagramClient } from '../integrations/instagram.client.js';
-import { SocialBladeClient } from '../integrations/socialblade.client.js';
 import { OpenAIClient } from '../integrations/openai.client.js';
 import { YouTubeClient } from '../integrations/youtube.client.js';
 import { mapYouTubeProfile, mapYouTubePosts, mapYouTubeComments } from '../integrations/youtube.mapper.js';
-import { FraudAnalysisResult } from './types.js';
+import { AnalyzerResult, FollowerSnapshot, FraudAnalysisResult, ProfileData } from './types.js';
 import { GrowthVelocityAnalyzer } from './analyzers/growth-velocity.js';
 import { EngagementBenchmarkAnalyzer } from './analyzers/engagement-benchmark.js';
 import { CommentSentimentAnalyzer } from './analyzers/comment-sentiment.js';
@@ -13,11 +12,19 @@ import { getYouTubeBenchmark } from './benchmarks.js';
 
 export type ProgressCallback = (step: string, stepsCompleted: number, totalSteps: number) => Promise<void> | void;
 
+/** Returns stored daily follower counts for a handle, oldest first. */
+export type FollowerHistoryProvider = (
+  platform: 'instagram' | 'youtube',
+  handle: string,
+) => Promise<FollowerSnapshot[]>;
+
+type Signals = FraudAnalysisResult['signals'];
+
 export class FraudEngine {
   constructor(
     private instagram: InstagramClient,
-    private socialBlade: SocialBladeClient,
-    private openai: OpenAIClient
+    private openai: OpenAIClient,
+    private getFollowerHistory: FollowerHistoryProvider = async () => [],
   ) {}
 
   async analyze(platform: 'instagram' | 'youtube', handle: string, onProgress?: ProgressCallback): Promise<FraudAnalysisResult> {
@@ -28,68 +35,42 @@ export class FraudEngine {
     return this.analyzeInstagram(handle, onProgress);
   }
 
-  // ── Instagram analysis (existing logic, unchanged) ──────────────────────
+  // ── Instagram ───────────────────────────────────────────────────────────
   private async analyzeInstagram(handle: string, onProgress?: ProgressCallback): Promise<FraudAnalysisResult> {
     const totalSteps = 6;
 
-    // 1. Fetch all data (parallel where possible)
-    // We fetch profile first because if it fails, we cannot proceed
+    // 1. Fetch profile + recent posts (one Business Discovery call) and our
+    //    own stored follower history
     await onProgress?.('fetching_profile', 0, totalSteps);
-    const profile = await this.instagram.getProfile(handle);
-
-    await onProgress?.('fetching_posts', 1, totalSteps);
-    const [postsResult, commentsResult, followerHistoryResult] = await Promise.allSettled([
-      this.instagram.getRecentPosts(handle, 20),
-      this.instagram.getComments(handle, 20),
-      this.socialBlade.getFollowerHistory(handle, 90),
+    const [account, followerHistory] = await Promise.all([
+      this.instagram.getAccount(handle, 20),
+      this.loadHistory('instagram', handle),
     ]);
+    const { profile, posts } = account;
 
-    const posts = postsResult.status === 'fulfilled' ? postsResult.value : [];
-    const comments = commentsResult.status === 'fulfilled' ? commentsResult.value : [];
-    const followerHistory = followerHistoryResult.status === 'fulfilled' ? followerHistoryResult.value : [];
-
-    if (postsResult.status === 'rejected') console.warn('Failed to fetch posts:', postsResult.reason);
-    if (commentsResult.status === 'rejected') console.warn('Failed to fetch comments:', commentsResult.reason);
-    if (followerHistoryResult.status === 'rejected') console.warn('Failed to fetch follower history:', followerHistoryResult.reason);
-
-    // 2. Run all 4 analyzers
+    // 2. Run the analyzers
     await onProgress?.('analyzing_engagement', 2, totalSteps);
-    const growthVelocityAnalyzer = new GrowthVelocityAnalyzer();
-    const engagementBenchmarkAnalyzer = new EngagementBenchmarkAnalyzer();
-    const commentSentimentAnalyzer = new CommentSentimentAnalyzer(this.openai);
-    const spikeDetectionAnalyzer = new SpikeDetectionAnalyzer();
-
-    const [growthVelocity, engagementRate] = await Promise.all([
-      Promise.resolve(growthVelocityAnalyzer.analyze(followerHistory)),
-      Promise.resolve(engagementBenchmarkAnalyzer.analyze(profile, posts)),
-    ]);
+    const growthVelocity = new GrowthVelocityAnalyzer().analyze(followerHistory);
+    const engagementRate = new EngagementBenchmarkAnalyzer().analyze(profile, posts);
 
     await onProgress?.('detecting_spikes', 3, totalSteps);
-    const spikeDetection = spikeDetectionAnalyzer.analyze(followerHistory, posts);
+    const spikeDetection = new SpikeDetectionAnalyzer().analyze(followerHistory, posts);
 
+    // Instagram's free API doesn't expose comment text, so this signal is
+    // reported as unavailable and left out of the score.
     await onProgress?.('analyzing_comments', 4, totalSteps);
-    const commentSentiment = await commentSentimentAnalyzer.analyze(comments);
-
-    const signals = { growthVelocity, engagementRate, commentSentiment, spikeDetection };
-
-    // 3. Compute composite score
-    await onProgress?.('computing_score', 5, totalSteps);
-    const fraudScore = computeCompositeScore(signals);
-    const riskLevel = classifyRisk(fraudScore);
-    const realReach = estimateRealReach(profile.followers, fraudScore);
-    const summary = generateRiskSummary(fraudScore, riskLevel, signals);
-
-    return {
-      fraudScore,
-      riskLevel,
-      realReach,
-      summary,
-      signals,
-      profile
+    const commentSentiment: AnalyzerResult = {
+      score: 0,
+      confidence: 0,
+      summary: "Comment text isn't available for Instagram accounts, so this signal was skipped.",
+      details: { totalAnalyzed: 0, unavailable: true },
     };
+
+    await onProgress?.('computing_score', 5, totalSteps);
+    return this.finalize(profile, { growthVelocity, engagementRate, commentSentiment, spikeDetection });
   }
 
-  // ── YouTube analysis (new) ──────────────────────────────────────────────
+  // ── YouTube ─────────────────────────────────────────────────────────────
   private async analyzeYouTube(handle: string, onProgress?: ProgressCallback): Promise<FraudAnalysisResult> {
     const youtube = new YouTubeClient();
     const totalSteps = 6;
@@ -99,7 +80,10 @@ export class FraudEngine {
     const channel = await youtube.getChannel(handle);
 
     await onProgress?.('fetching_videos', 1, totalSteps);
-    const videos = await youtube.getRecentVideos(channel.uploadsPlaylistId, 20);
+    const [videos, followerHistory] = await Promise.all([
+      youtube.getRecentVideos(channel.uploadsPlaylistId, 20),
+      this.loadHistory('youtube', handle),
+    ]);
 
     await onProgress?.('fetching_comments', 2, totalSteps);
     const comments = await youtube.getComments(videos, 5);
@@ -111,39 +95,45 @@ export class FraudEngine {
 
     // 3. Run analyzers
     await onProgress?.('analyzing_engagement', 3, totalSteps);
-    const growthVelocityAnalyzer = new GrowthVelocityAnalyzer();
-    const engagementBenchmarkAnalyzer = new EngagementBenchmarkAnalyzer();
-    const commentSentimentAnalyzer = new CommentSentimentAnalyzer(this.openai);
-    const spikeDetectionAnalyzer = new SpikeDetectionAnalyzer();
-
-    const [growthVelocity, engagementRate] = await Promise.all([
-      Promise.resolve(growthVelocityAnalyzer.analyze([])),  // no history available
-      Promise.resolve(engagementBenchmarkAnalyzer.analyzeYouTube(
-        channel,
-        videos,
-        getYouTubeBenchmark(profile.category, channel.subscribers),
-      )),
-    ]);
+    const growthVelocity = new GrowthVelocityAnalyzer().analyze(followerHistory);
+    const engagementRate = new EngagementBenchmarkAnalyzer().analyzeYouTube(
+      channel,
+      videos,
+      getYouTubeBenchmark(profile.category, channel.subscribers),
+    );
 
     await onProgress?.('analyzing_comments', 4, totalSteps);
-    const commentSentiment = await commentSentimentAnalyzer.analyze(mappedComments);
-    const spikeDetection = spikeDetectionAnalyzer.analyze([], mappedPosts);
-
-    const signals = { growthVelocity, engagementRate, commentSentiment, spikeDetection };
+    const commentSentiment = await new CommentSentimentAnalyzer(this.openai).analyze(mappedComments);
+    const spikeDetection = new SpikeDetectionAnalyzer().analyze(followerHistory, mappedPosts);
 
     await onProgress?.('computing_score', 5, totalSteps);
+    return this.finalize(profile, { growthVelocity, engagementRate, commentSentiment, spikeDetection });
+  }
+
+  // ── Shared ──────────────────────────────────────────────────────────────
+  private async loadHistory(platform: 'instagram' | 'youtube', handle: string): Promise<FollowerSnapshot[]> {
+    try {
+      return await this.getFollowerHistory(platform, handle);
+    } catch (err) {
+      console.warn(`Failed to load follower history for ${platform}:${handle}:`, err);
+      return [];
+    }
+  }
+
+  private finalize(profile: ProfileData, signals: Signals): FraudAnalysisResult {
+    // A signal with confidence 0 had no data. If none had data, any score
+    // would be made up, so fail the scan instead of reporting "low risk".
+    if (Object.values(signals).every((s) => s.confidence === 0)) {
+      throw new Error(
+        'Not enough public data to score this account (it may have no posts or videos yet).',
+      );
+    }
+
     const fraudScore = computeCompositeScore(signals);
     const riskLevel = classifyRisk(fraudScore);
-    const realReach = estimateRealReach(channel.subscribers, fraudScore);
+    const realReach = estimateRealReach(profile.followers, fraudScore);
     const summary = generateRiskSummary(fraudScore, riskLevel, signals);
 
-    return {
-      fraudScore,
-      riskLevel,
-      realReach,
-      summary,
-      signals,
-      profile,
-    };
+    return { fraudScore, riskLevel, realReach, summary, signals, profile };
   }
 }

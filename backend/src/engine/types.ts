@@ -1,5 +1,10 @@
 import { InstagramPost, InstagramComment } from '../integrations/instagram.client.js';
-import { FollowerSnapshot } from '../integrations/socialblade.client.js';
+
+/** One day of follower history (from our own daily snapshots, see Phase 3) */
+export interface FollowerSnapshot {
+  date: string; // YYYY-MM-DD
+  followers: number;
+}
 
 export interface ProfileData {
   displayName: string;

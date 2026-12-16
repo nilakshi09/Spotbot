@@ -20,6 +20,10 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().optional(),
   ADMIN_EMAIL: z.string().email().optional(),
   YOUTUBE_API_KEY: z.string().optional(),
+  // Instagram Graph API "Business Discovery" (free). See docs/instagram-setup.md
+  INSTAGRAM_ACCESS_TOKEN: z.string().optional(),
+  INSTAGRAM_BUSINESS_ACCOUNT_ID: z.string().optional(),
+  META_GRAPH_API_VERSION: z.string().default('v23.0'),
   GROQ_API_KEY: z.string().optional(),
   S3_BUCKET: z.string().optional(),
   S3_REGION: z.string().optional(),

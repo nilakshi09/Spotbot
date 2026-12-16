@@ -6,9 +6,17 @@ import { db } from '../db/client.js';
 import { users } from '../db/schema/users.js';
 import { eq } from 'drizzle-orm';
 import { whiteLabelService, DEFAULT_BRANDING } from '../services/white-label.service.js';
+import { getAvailablePlatforms } from '../integrations/platforms.js';
+import { toScanReport } from '../services/scan-report.js';
 
 // Public routes — NO authentication required
 export default async function publicRoutes(app: FastifyInstance) {
+
+  // GET /api/public/config
+  // Which platforms this server can scan, so the UI can disable the rest
+  app.get('/config', async () => ({
+    platforms: getAvailablePlatforms(),
+  }));
 
   // GET /api/public/reports/:token
   // Returns full report data for a valid share token
@@ -30,23 +38,7 @@ export default async function publicRoutes(app: FastifyInstance) {
       // Return same structure as authenticated GET /api/scans/:id
       // but with additional share metadata
       return reply.send({
-        id: scan.id,
-        status: scan.status,
-        platform: scan.platform,
-        handle: scan.handle,
-        fraudScore: scan.fraudScore || 0,
-        riskLevel: scan.riskLevel || 'low',
-        realReach: scan.realReach || 0,
-        cached: false,
-        dataQuality: 'full',
-        riskSummary: 'Analysis complete based on multiple signals',
-        profile: scan.profileData || {
-          displayName: '', followers: 0, following: 0, posts: 0, bio: '', profilePictureUrl: '', isVerified: false, category: ''
-        },
-        signals: scan.subScores || {},
-        followerHistory: (scan.rawData as { followerHistory?: unknown[] })?.followerHistory || [],
-        createdAt: scan.createdAt,
-        expiresAt: scan.expiresAt,
+        ...toScanReport(scan),
         shareInfo: {
           expiresAt: report.shareExpiresAt,
           viewCount: report.viewCount,

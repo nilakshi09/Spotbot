@@ -30,6 +30,6 @@ describe('GrowthVelocityAnalyzer', () => {
   it('should handle insufficient data gracefully', () => {
     const result = analyzer.analyze(organicData.followerHistory.slice(0, 5));
     expect(result.score).toBe(0);
-    expect(result.confidence).toBe(0.3);
+    expect(result.confidence).toBe(0); // no data → left out of the score
   });
 });
