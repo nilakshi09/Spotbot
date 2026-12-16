@@ -24,7 +24,7 @@ export const PLANS: PlanConfig[] = [
     features: [
       '5 scans per month',
       'Web-based reports',
-      'Instagram only',
+      'Instagram & YouTube',
       'Basic fraud score',
     ],
   },

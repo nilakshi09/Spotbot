@@ -274,9 +274,9 @@ export function PublicReportView({ scan }: PublicReportViewProps) {
             {!branding.hidePoweredBySpotbot && (
               <p>
                 Powered by{' '}
-                <a href="https://spotbot.io" className="text-gray-500 hover:text-gray-400">
+                <Link href="/" className="text-gray-500 hover:text-gray-400">
                   Spotbot
-                </a>
+                </Link>
               </p>
             )}
           </div>

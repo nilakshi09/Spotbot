@@ -25,6 +25,9 @@ import internalRoutes from './routes/internal.routes.js';
 export async function buildApp() {
   const app = Fastify({
     ignoreTrailingSlash: true,
+    // Render (and most hosts) sit behind a proxy: use the client IP from
+    // X-Forwarded-For, or rate limits would treat every user as one IP.
+    trustProxy: env.NODE_ENV === 'production',
     logger: {
       level: env.NODE_ENV === 'production' ? 'info' : 'debug',
       transport: env.NODE_ENV !== 'production' ? { target: 'pino-pretty', options: { colorize: true } } : undefined,

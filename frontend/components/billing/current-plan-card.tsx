@@ -70,10 +70,7 @@ export function CurrentPlanCard({ subscription, isLoading }: { subscription?: Su
           <div className="flex gap-3">
             {subscription?.plan === 'enterprise' ? (
               <div className="text-sm text-gray-400 mt-2">
-                Need to make changes? Contact{' '}
-                <a href="mailto:sales@spotbot.io" className="text-indigo-400 hover:text-indigo-300">
-                  sales@spotbot.io
-                </a>
+                Need to make changes? Reach out to the SpotBot team.
               </div>
             ) : (
               <>

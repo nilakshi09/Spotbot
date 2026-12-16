@@ -9,14 +9,14 @@
 ### Monitors to Create
 
 #### API Health Check
-- URL: https://api.spotbot.io/api/health/live
+- URL: https://<your-backend>.onrender.com/api/health/live
 - Check interval: 60 seconds
 - Regions: US East, EU West, Asia Pacific
 - Alert after: 2 consecutive failures
 - Alert via: email + Slack (if configured)
 
 #### API Ready Check
-- URL: https://api.spotbot.io/api/health/ready
+- URL: https://<your-backend>.onrender.com/api/health/ready
 - Check interval: 2 minutes
 - Alert after: 1 failure (readiness failure = DB or Redis down)
 

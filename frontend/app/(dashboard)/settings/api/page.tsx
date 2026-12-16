@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 import { useDashboardStats } from '@/hooks/use-dashboard-stats'
 import {
   useApiKeys,
@@ -505,7 +507,7 @@ function QuickStartGuide() {
     {
       id: 'scan',
       label: 'Create a scan',
-      code: `curl -X POST https://api.spotbot.io/api/scans \\
+      code: `curl -X POST ${API_URL}/api/scans \\
   -H "X-API-Key: sb_live_your_key_here" \\
   -H "Content-Type: application/json" \\
   -d '{"platform":"instagram","handle":"cristiano"}'`,
@@ -513,7 +515,7 @@ function QuickStartGuide() {
     {
       id: 'get',
       label: 'Get scan result',
-      code: `curl https://api.spotbot.io/api/scans/{scan_id} \\
+      code: `curl ${API_URL}/api/scans/{scan_id} \\
   -H "X-API-Key: sb_live_your_key_here"`,
     },
   ]

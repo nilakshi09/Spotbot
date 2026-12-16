@@ -1,5 +1,6 @@
 // OpenAPI 3.0 specification for the Spotbot API
 // Served at GET /api/docs
+import { env } from '../config/env.js'
 
 export const openApiSpec = {
   openapi: '3.0.0',
@@ -10,14 +11,10 @@ export const openApiSpec = {
       'Spotbot API for influencer audience fraud detection. ' +
       'Programmatically scan Instagram and YouTube accounts ' +
       'and retrieve fraud scores.',
-    contact: {
-      name: 'Spotbot Support',
-      email: 'support@spotbot.io',
-    },
   },
   servers: [
     {
-      url: 'https://api.spotbot.io',
+      url: env.BACKEND_URL ?? 'http://localhost:8000',
       description: 'Production',
     },
     {

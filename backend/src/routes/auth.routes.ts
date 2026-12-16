@@ -10,6 +10,19 @@ import { eq } from 'drizzle-orm';
 import { googleOAuthService } from '../services/google-oauth.service.js';
 import { AppError } from '../middleware/error-handler.js';
 
+// Refresh-token cookie. In production the frontend (Vercel) and backend
+// (Render) are on different sites, so the cookie must be SameSite=None
+// (which requires Secure) or the browser never sends it back and users are
+// logged out on every reload. CORS only lets FRONTEND_URL read responses.
+const isProduction = env.NODE_ENV === 'production';
+const REFRESH_COOKIE = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? ('none' as const) : ('lax' as const),
+  path: '/api/auth/refresh',
+  maxAge: 30 * 24 * 60 * 60, // 30 days
+};
+
 const signupSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
@@ -44,13 +57,7 @@ export default async function authRoutes(app: FastifyInstance) {
     const data = signupSchema.parse(request.body);
     const result = await authService.signup(data.email, data.password, data.name);
     
-    reply.setCookie('refreshToken', result.refreshToken, {
-      httpOnly: true,
-      secure: env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      path: '/api/auth/refresh',
-      maxAge: 30 * 24 * 60 * 60, // 30 days
-    });
+    reply.setCookie('refreshToken', result.refreshToken, REFRESH_COOKIE);
 
     return {
       accessToken: result.accessToken,
@@ -69,13 +76,7 @@ export default async function authRoutes(app: FastifyInstance) {
     const data = loginSchema.parse(request.body);
     const result = await authService.login(data.email, data.password);
 
-    reply.setCookie('refreshToken', result.refreshToken, {
-      httpOnly: true,
-      secure: env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      path: '/api/auth/refresh',
-      maxAge: 30 * 24 * 60 * 60, // 30 days
-    });
+    reply.setCookie('refreshToken', result.refreshToken, REFRESH_COOKIE);
 
     return {
       accessToken: result.accessToken,
@@ -92,13 +93,7 @@ export default async function authRoutes(app: FastifyInstance) {
     try {
       const result = await authService.refresh(refreshToken);
 
-      reply.setCookie('refreshToken', result.refreshToken, {
-        httpOnly: true,
-        secure: env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        path: '/api/auth/refresh',
-        maxAge: 30 * 24 * 60 * 60, // 30 days
-      });
+      reply.setCookie('refreshToken', result.refreshToken, REFRESH_COOKIE);
 
       return {
         accessToken: result.accessToken,
@@ -122,7 +117,7 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   app.post('/logout', async (request, reply) => {
-    reply.clearCookie('refreshToken', { path: '/api/auth/refresh' });
+    reply.clearCookie('refreshToken', REFRESH_COOKIE);
     return { message: 'Logged out' };
   });
 
@@ -158,13 +153,7 @@ export default async function authRoutes(app: FastifyInstance) {
 
       const tokens = await authService.generateTokenPair(user!, org!);
 
-      reply.setCookie('refreshToken', tokens.refreshToken, {
-        httpOnly: true,
-        secure: env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        path: '/api/auth/refresh',
-        maxAge: 30 * 24 * 60 * 60, // 30 days
-      });
+      reply.setCookie('refreshToken', tokens.refreshToken, REFRESH_COOKIE);
 
       return reply.send({
         accessToken: tokens.accessToken,

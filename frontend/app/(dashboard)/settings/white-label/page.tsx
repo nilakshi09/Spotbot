@@ -98,11 +98,11 @@ export default function WhiteLabelPage() {
           />
           <div className="mt-6 text-center">
             <a
-              href="mailto:sales@spotbot.io"
+              href="/billing"
               className="text-indigo-400 hover:text-indigo-300
                 transition-colors text-sm"
             >
-              Contact sales@spotbot.io to upgrade →
+              See plans and contact sales →
             </a>
           </div>
         </div>

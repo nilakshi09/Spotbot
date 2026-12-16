@@ -1,7 +1,6 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import Image from 'next/image';
 import { BadgeCheck } from 'lucide-react';
 import { PlatformBadge } from '@/components/ui/platform-badge';
 import { getLabel } from '@/lib/platform-labels';
@@ -71,6 +70,9 @@ export default function ProfileSummary({
       <div className="flex items-start gap-5">
         {/* Avatar */}
         {profile?.profilePictureUrl ? (
+          // Avatar URLs come from Instagram/YouTube CDNs that change often, so a
+          // plain <img> is simpler than configuring next/image remote hosts.
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={profile.profilePictureUrl}
             alt={profile?.displayName}

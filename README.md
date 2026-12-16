@@ -101,6 +101,11 @@ Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `frontend/.env.local`.
 cd backend && npm test
 ```
 
+## Deployment
+
+Runs entirely on free tiers (Render, Vercel, Neon, Upstash, GitHub Actions,
+Brevo, Stripe test mode). Step-by-step guide: [docs/deploy.md](docs/deploy.md).
+
 ## Tech Stack
 
 | Layer | Technology |
