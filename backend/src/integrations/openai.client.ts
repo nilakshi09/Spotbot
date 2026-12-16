@@ -3,19 +3,30 @@ import { env } from '../config/env.js';
 
 export type CommentClassification = 'authentic' | 'generic_bot' | 'emoji_only' | 'spam';
 
+// Uses Groq's free, OpenAI-compatible API. GROQ_API_KEY is optional: without
+// it, comment analysis falls back to the rule-based classifier only.
 export class OpenAIClient {
-  private openai: OpenAI;
+  private openai: OpenAI | null;
 
   constructor() {
-    this.openai = new OpenAI({
-      apiKey: env.GROQ_API_KEY,
-      baseURL: 'https://api.groq.com/openai/v1',
-    });
+    this.openai = env.GROQ_API_KEY
+      ? new OpenAI({
+          apiKey: env.GROQ_API_KEY,
+          baseURL: 'https://api.groq.com/openai/v1',
+        })
+      : null;
+  }
+
+  get isConfigured(): boolean {
+    return this.openai !== null;
   }
 
   async classifyComments(comments: string[]): Promise<CommentClassification[]> {
     if (comments.length === 0) return [];
-    
+    if (!this.openai) {
+      throw new Error('LLM comment classification is not configured (GROQ_API_KEY not set)');
+    }
+
     const prompt = `Classify each comment as exactly one of: "authentic", "generic_bot", "emoji_only", or "spam".
 
 authentic: specific to the content, shows genuine engagement

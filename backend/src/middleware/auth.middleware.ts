@@ -26,7 +26,6 @@ export async function verifyAccessToken(request: FastifyRequest) {
       role: payload.role,
       plan: payload.plan,
     };
-    console.log('JWT verified, req.user:', request.user);
   } catch {
     throw new UnauthorizedError('Invalid or expired access token');
   }

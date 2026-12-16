@@ -1,4 +1,4 @@
-import { stripe, PLANS, getPlanFromPriceId, type PlanName } from '../integrations/stripe.client.js';
+import { stripe, PLANS, getPlanFromPriceId, isStripeConfigured, type PlanName } from '../integrations/stripe.client.js';
 import { db } from '../db/client.js';
 import { organizations, users } from '../db/schema/index.js';
 import { eq } from 'drizzle-orm';
@@ -36,7 +36,7 @@ export class BillingService {
     let nextBillingDate = null;
 
     // Fetch live subscription data from Stripe if on paid plan
-    if (org.stripeSubscriptionId) {
+    if (org.stripeSubscriptionId && isStripeConfigured) {
       try {
         const sub = await stripe.subscriptions.retrieve(org.stripeSubscriptionId);
         stripeSubscription = sub;
@@ -62,6 +62,7 @@ if (currentPeriodEnd) {
       stripeSubscriptionId: org.stripeSubscriptionId,
       stripeCustomerId: org.stripeCustomerId,
       cancelAtPeriodEnd: stripeSubscription?.cancel_at_period_end ?? false,
+      billingEnabled: isStripeConfigured,
     };
   }
 
@@ -255,7 +256,10 @@ if (currentPeriodEnd) {
       scansRemaining,
       scansUsed: org.scansUsed,
       scanLimit: org.scanLimit,
-      nudgeLevel: isTrialExpired
+      // Trial nudges are only for free-plan orgs
+      nudgeLevel: !isOnFreePlan
+        ? 'none'
+        : isTrialExpired
         ? 'expired'
         : scansRemaining === 1
         ? 'urgent'

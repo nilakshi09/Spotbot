@@ -1,8 +1,23 @@
 import Stripe from 'stripe';
 import { env } from '../config/env.js';
+import { AppError } from '../middleware/error-handler.js';
 
-export const stripe: Stripe = new Stripe(env.STRIPE_SECRET_KEY, {
-  apiVersion: '2026-05-27.dahlia',
+// Billing is optional. Without STRIPE_SECRET_KEY the app runs with billing
+// disabled: every org stays on its current plan and any Stripe call fails
+// with a clear 503 instead of crashing the server at startup.
+export const isStripeConfigured = Boolean(env.STRIPE_SECRET_KEY);
+
+const stripeClient = env.STRIPE_SECRET_KEY
+  ? new Stripe(env.STRIPE_SECRET_KEY, { apiVersion: '2026-05-27.dahlia' })
+  : null;
+
+export const stripe: Stripe = new Proxy({} as Stripe, {
+  get(_target, prop) {
+    if (!stripeClient) {
+      throw new AppError(503, 'Billing is not enabled on this server', 'BILLING_DISABLED');
+    }
+    return Reflect.get(stripeClient, prop, stripeClient);
+  },
 });
 
 // Plan configuration — single source of truth

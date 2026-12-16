@@ -51,6 +51,10 @@ export default async function billingRoutes(app: FastifyInstance) {
       rawBody: true,   // Fastify raw body plugin required
     },
   }, async (req, reply) => {
+    if (!env.STRIPE_WEBHOOK_SECRET) {
+      return reply.status(503).send({ error: 'Billing is not enabled on this server' });
+    }
+
     const signature = req.headers['stripe-signature'] as string;
 
     if (!signature) {

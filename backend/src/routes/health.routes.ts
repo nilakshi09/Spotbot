@@ -86,12 +86,12 @@ export default async function healthRoutes(app: FastifyInstance) {
   })
 
   // GET /api/health/live — simple liveness probe (for Railway/k8s)
-  app.get('/api/health/live', async (req, reply) => {
+  app.get('/health/live', async (req, reply) => {
     return reply.send({ status: 'ok' })
   })
 
   // GET /api/health/ready — readiness probe
-  app.get('/api/health/ready', async (req, reply) => {
+  app.get('/health/ready', async (req, reply) => {
     try {
       await Promise.all([
         db.execute(sql`SELECT 1`),
@@ -103,7 +103,7 @@ export default async function healthRoutes(app: FastifyInstance) {
     }
   })
 
-  app.get('/api/metrics', async (req, reply) => {
+  app.get('/metrics', async (req, reply) => {
     const token = req.headers['x-internal-token']
     if (token !== env.INTERNAL_METRICS_TOKEN && env.NODE_ENV === 'production') {
       return reply.status(403).send({ error: 'Forbidden' })

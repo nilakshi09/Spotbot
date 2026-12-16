@@ -12,29 +12,40 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   JWT_SECRET: z.string().min(32),
   JWT_REFRESH_SECRET: z.string().min(32),
-  RESEND_API_KEY: z.string().min(1),
-  RAPIDAPI_KEY: z.string().min(1),
-  SOCIALBLADE_API_KEY: z.string().optional(),
+  // ── Free / optional services ─────────────────────────────────────────
+  // Everything below is optional: the app boots without it and the
+  // related feature degrades gracefully (logged emails, rule-based
+  // comment analysis, billing disabled, etc.).
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  ADMIN_EMAIL: z.string().email().optional(),
   YOUTUBE_API_KEY: z.string().optional(),
-  GROQ_API_KEY: z.string().min(1),
-  S3_BUCKET: z.string().min(1),
-  S3_REGION: z.string().min(1),
-  S3_ACCESS_KEY: z.string().min(1),
-  S3_SECRET_KEY: z.string().min(1),
-  S3_ENDPOINT: z.string().url(),
+  GROQ_API_KEY: z.string().optional(),
+  S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().optional(),
+  S3_ACCESS_KEY: z.string().optional(),
+  S3_SECRET_KEY: z.string().optional(),
+  S3_ENDPOINT: z.string().optional(),
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_ENVIRONMENT: z.enum(['development', 'staging', 'production']).default('development'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   INTERNAL_METRICS_TOKEN: z.string().optional(),
-  STRIPE_SECRET_KEY: z.string().startsWith('sk_'),
-  STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_'),
-  STRIPE_STARTER_PRICE_ID: z.string().startsWith('price_'),
-  STRIPE_PRO_PRICE_ID: z.string().startsWith('price_'),
+  // Stripe is optional — leave unset to run with billing disabled.
+  STRIPE_SECRET_KEY: z.string().startsWith('sk_').optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
+  STRIPE_STARTER_PRICE_ID: z.string().startsWith('price_').optional(),
+  STRIPE_PRO_PRICE_ID: z.string().startsWith('price_').optional(),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_ANON_KEY: z.string().optional(),
 });
 
-const _env = envSchema.safeParse(process.env);
+// Treat empty values (e.g. `STRIPE_SECRET_KEY=`) as "not set" so optional
+// services can be switched off just by leaving the value blank.
+const rawEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([, value]) => value !== undefined && value.trim() !== ''),
+);
+
+const _env = envSchema.safeParse(rawEnv);
 
 if (!_env.success) {
   console.error('❌ Invalid environment variables:');

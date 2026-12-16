@@ -25,3 +25,6 @@ npm-debug.log*
 *.tsbuildinfo
 
 
+
+# Local lint output
+lint*.txt

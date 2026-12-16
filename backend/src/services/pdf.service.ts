@@ -124,14 +124,20 @@ import { Upload } from '@aws-sdk/lib-storage';
 import { env } from '../config/env.js';
 import { whiteLabelService, type BrandingConfig } from './white-label.service.js';
 
-const s3 = new S3Client({
-  region: env.S3_REGION,
-  endpoint: env.S3_ENDPOINT,
-  credentials: {
-    accessKeyId: env.S3_ACCESS_KEY,
-    secretAccessKey: env.S3_SECRET_KEY,
-  },
-});
+import { AppError } from '../middleware/error-handler.js';
+
+// Object storage is optional. Without it PDF export is unavailable.
+const s3 =
+  env.S3_BUCKET && env.S3_REGION && env.S3_ENDPOINT && env.S3_ACCESS_KEY && env.S3_SECRET_KEY
+    ? new S3Client({
+        region: env.S3_REGION,
+        endpoint: env.S3_ENDPOINT,
+        credentials: {
+          accessKeyId: env.S3_ACCESS_KEY,
+          secretAccessKey: env.S3_SECRET_KEY,
+        },
+      })
+    : null;
 
 const styles = StyleSheet.create({
   page: {
@@ -307,6 +313,10 @@ function PdfDocument({ scan, branding }: { scan: { createdAt: string | Date; ris
 export class PdfService {
 
   async generatePdf(scan: { id: string; userId: string; createdAt: string | Date; riskLevel?: string | null; handle: string; platform: string; fraudScore?: number | null }, branding?: BrandingConfig): Promise<string> {
+    if (!s3) {
+      throw new AppError(503, 'PDF export is not available on this server yet', 'PDF_STORAGE_DISABLED');
+    }
+
     const brandingConfig = branding ?? await whiteLabelService.getBranding(scan.userId);
 
     const stream = await renderToStream(

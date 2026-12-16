@@ -1,38 +1,60 @@
 import { Resend } from 'resend';
 import { env } from '../config/env.js';
 
-const resend = new Resend(env.RESEND_API_KEY);
+// Email is optional. Without RESEND_API_KEY every email is printed to the
+// server log instead of being sent, so the rest of the app keeps working.
+const resend = env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null;
 
-export async function sendPasswordResetEmail(to: string, resetLink: string) {
-  if (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') {
-    console.log(`\n📧 [EMAIL MOCK] Password Reset to ${to}:\n${resetLink}\n`);
-    // Fall back to actual sending if a real key is provided
-    if (env.RESEND_API_KEY.startsWith('re_')) {
-      try {
-         await resend.emails.send({
-          from: 'Spotbot <noreply@spotbot.dev>', // You should use a verified domain
-          to,
-          subject: 'Reset your password',
-          html: `<p>Click here to reset your password: <a href="${resetLink}">Reset Password</a></p>`,
-        });
-      } catch (err) {
-        console.error('Failed to send email:', err);
-      }
-    }
-    return;
+// resend.dev is the only sender Resend accepts without a verified domain.
+const FROM = env.EMAIL_FROM ?? 'Spotbot <onboarding@resend.dev>';
+
+interface EmailMessage {
+  to: string;
+  subject: string;
+  html: string;
+}
+
+function logEmail(message: EmailMessage, reason: string) {
+  const links = [...message.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  console.log(
+    `\n📧 [EMAIL ${reason}] To: ${message.to}\n   Subject: ${message.subject}` +
+      (links.length ? `\n   Links: ${links.join(', ')}` : '') +
+      '\n',
+  );
+}
+
+// Sends an email. Never throws: a failed email must not break the request
+// that triggered it (signup, invite, password reset, ...).
+async function sendEmail(message: EmailMessage): Promise<boolean> {
+  const isDev = env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
+
+  if (!resend) {
+    logEmail(message, 'NOT SENT — no email provider configured');
+    return false;
   }
+
+  if (isDev) logEmail(message, 'DEV COPY');
 
   try {
-    await resend.emails.send({
-      from: 'Spotbot <noreply@spotbot.dev>',
-      to,
-      subject: 'Reset your password',
-      html: `<p>Click here to reset your password: <a href="${resetLink}">Reset Password</a></p>`,
-    });
+    const { error } = await resend.emails.send({ from: FROM, ...message });
+    if (error) {
+      console.error(`Failed to send email "${message.subject}" to ${message.to}:`, error);
+      return false;
+    }
+    return true;
   } catch (err) {
-    console.error('Failed to send email:', err);
-    // Don't throw - password reset should always appear successful to prevent email enumeration
+    console.error(`Failed to send email "${message.subject}" to ${message.to}:`, err);
+    return false;
   }
+}
+
+export async function sendPasswordResetEmail(to: string, resetLink: string) {
+  // Always appears successful to the caller to prevent email enumeration.
+  await sendEmail({
+    to,
+    subject: 'Reset your password',
+    html: `<p>Click here to reset your password: <a href="${resetLink}">Reset Password</a></p>`,
+  });
 }
 
 export async function sendPaymentFailedEmail(
@@ -40,8 +62,7 @@ export async function sendPaymentFailedEmail(
   name: string,
   data: { planName: string; invoiceUrl: string }
 ) {
-  await resend.emails.send({
-    from: 'Spotbot <billing@spotbot.io>',
+  await sendEmail({
     to: email,
     subject: 'Action required: Payment failed for your Spotbot subscription',
     html: `
@@ -58,7 +79,7 @@ export async function sendPaymentFailedEmail(
         font-weight: 600;
         margin: 16px 0;
       ">Update Payment Method</a>
-      <p>If you have any questions, reply to this email or contact support@spotbot.io</p>
+      <p>If you have any questions, just reply to this email.</p>
       <p>— The Spotbot Team</p>
     `,
   });
@@ -71,15 +92,7 @@ export async function sendInvitationEmail(
   inviteUrl: string,
   role: string,
 ) {
-  if (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') {
-    console.log(`\n📧 [EMAIL MOCK] Invitation to ${toEmail} from ${inviterName}:\n${inviteUrl}\n`);
-    if (!env.RESEND_API_KEY.startsWith('re_')) {
-      return;
-    }
-  }
-
-  await resend.emails.send({
-    from: 'Spotbot <onboarding@resend.dev>', // Should use a verified domain in production, using resend.dev for test according to user spec
+  await sendEmail({
     to: toEmail,
     subject: `${inviterName} invited you to join ${orgName} on Spotbot`,
     html: `
@@ -126,10 +139,13 @@ export async function sendSalesLeadNotification(lead: {
   estimatedScansPerMonth: string | null
   message: string | null
 }) {
-  // Send to your own inbox (the email you signed up with on Resend)
-  await resend.emails.send({
-    from: 'Spotbot <onboarding@resend.dev>',
-    to: 'rahangdalenilakshi04@gmail.com', // CHANGE TO YOUR ACTUAL EMAIL
+  if (!env.ADMIN_EMAIL) {
+    console.log(`\n📧 New sales lead ${lead.id} from ${lead.companyName} (set ADMIN_EMAIL to get these by email)\n`);
+    return;
+  }
+
+  await sendEmail({
+    to: env.ADMIN_EMAIL,
     subject: `New Enterprise Lead: ${lead.companyName}`,
     html: `
       <h2>New Enterprise Sales Lead</h2>
@@ -149,15 +165,14 @@ export async function sendSalesLeadNotification(lead: {
       </table>
       <p>Lead ID: ${lead.id}</p>
     `,
-  })
+  });
 }
 
 export async function sendSalesLeadConfirmation(
   email: string,
   contactName: string,
 ) {
-  await resend.emails.send({
-    from: 'Spotbot <onboarding@resend.dev>',
+  await sendEmail({
     to: email,
     subject: 'We received your Spotbot Enterprise inquiry',
     html: `
@@ -170,5 +185,5 @@ export async function sendSalesLeadConfirmation(
         features on your current plan.</p>
       <p>— The Spotbot Team</p>
     `,
-  })
+  });
 }

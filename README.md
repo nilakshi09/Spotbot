@@ -37,24 +37,24 @@ SpotBot scans any Instagram or YouTube handle in **under 60 seconds** and return
 ## Architecture
 
 ```
-Spotbot2/
-├── frontend/           # Next.js landing page & web app
-│   ├── app/            # Next.js App Router pages
-│   ├── components/     # React components
-│   │   ├── layout/     # Navbar, Footer
-│   │   ├── sections/   # Page sections (Hero, Demo, Pricing...)
-│   │   └── ui/         # Reusable UI primitives
-│   ├── hooks/          # Custom React hooks
-│   ├── lib/            # Utilities & mock data
-│   └── public/         # Static assets
+Spotbot/
+├── frontend/            # Next.js app — landing page + dashboard
+│   ├── app/             # App Router pages (auth, dashboard, public reports)
+│   ├── components/      # React components (report, billing, team, sections, ui)
+│   ├── hooks/           # React Query hooks for every API call
+│   └── lib/             # API client, auth, formatting helpers
 │
-├── backend/            # API server (TypeScript scaffold)
-│   └── src/            # Source code
-│       ├── routes/     # API route handlers
-│       └── config/     # Environment configuration
+├── backend/             # Fastify API + fraud engine + scan worker
+│   └── src/
+│       ├── engine/      # Fraud model: 4 analyzers + weighted scoring
+│       ├── integrations/# YouTube, Instagram, Groq, Stripe clients
+│       ├── jobs/        # Scan queue + worker, cleanup jobs
+│       ├── routes/      # REST endpoints
+│       ├── services/    # Business logic
+│       └── db/          # Drizzle schema + client
 │
-├── docs/               # Project documentation
-└── .github/workflows/  # CI/CD pipelines
+├── docs/                # Project documentation
+└── .github/workflows/   # CI
 ```
 
 > See [docs/architecture.md](./docs/architecture.md) for a detailed architecture overview.
@@ -63,37 +63,53 @@ Spotbot2/
 
 ### Prerequisites
 
-- **Node.js** ≥ 18
-- **npm** ≥ 9
+- **Node.js** ≥ 20
+- **Docker** (for local Postgres + Redis) — or free hosted Neon/Upstash databases
 
-### Frontend
+### 1. Databases
+
+```bash
+docker compose up -d
+```
+
+### 2. Backend
+
+```bash
+cd backend
+cp .env.example .env     # only the REQUIRED block is needed to boot
+npm install
+npx drizzle-kit migrate
+npm run dev              # http://localhost:8000
+```
+
+All third-party services (YouTube, Groq, email, Stripe, storage) are optional and have free tiers —
+leave a key blank and that feature degrades gracefully.
+
+### 3. Frontend
 
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev              # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to view the landing page.
+Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `frontend/.env.local`.
 
-### Backend
+### Tests
 
 ```bash
-cd backend
-npm install
-npm run dev
+cd backend && npm test
 ```
-
-> The backend is currently a scaffold. See [backend/README.md](./backend/README.md) for the development roadmap.
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| **Frontend** | Next.js, React 19, TypeScript, Tailwind CSS v4, Framer Motion |
-| **Backend** | Node.js, TypeScript (framework TBD) |
+| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS v4, TanStack Query, Recharts |
+| **Backend** | Fastify 5, TypeScript, Drizzle ORM, PostgreSQL, Redis, BullMQ |
+| **Data** | YouTube Data API v3, Groq (LLM comment classification) |
 | **CI/CD** | GitHub Actions |
-| **Deployment** | Vercel (frontend), TBD (backend) |
+| **Deployment** | Vercel (frontend), Render (backend), Neon (Postgres), Upstash (Redis) |
 
 ## Contributing
 
