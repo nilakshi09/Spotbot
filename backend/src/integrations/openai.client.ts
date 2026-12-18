@@ -42,7 +42,9 @@ ${comments.map((c, i) => `${i + 1}. ${c}`).join('\n')}`;
 
     try {
       const completion = await this.openai.chat.completions.create({
-        model: 'llama-3.3-70b-versatile',
+        model: env.GROQ_MODEL,
+        // gpt-oss models think before answering; a short label task needs little
+        reasoning_effort: 'low',
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.1,
       }, { timeout: 30_000 }); // 30s timeout to prevent hanging

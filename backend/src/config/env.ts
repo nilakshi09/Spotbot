@@ -26,6 +26,8 @@ const envSchema = z.object({
   INSTAGRAM_BUSINESS_ACCOUNT_ID: z.string().optional(),
   META_GRAPH_API_VERSION: z.string().default('v23.0'),
   GROQ_API_KEY: z.string().optional(),
+  // Groq retires models from time to time: see console.groq.com/docs/models
+  GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_ENVIRONMENT: z.enum(['development', 'staging', 'production']).default('development'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
