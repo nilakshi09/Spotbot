@@ -10,10 +10,10 @@ import { eq } from 'drizzle-orm';
 import { googleOAuthService } from '../services/google-oauth.service.js';
 import { AppError } from '../middleware/error-handler.js';
 
-// Refresh-token cookie. In production the frontend (Vercel) and backend
-// (Render) are on different sites, so the cookie must be SameSite=None
-// (which requires Secure) or the browser never sends it back and users are
-// logged out on every reload. CORS only lets FRONTEND_URL read responses.
+// Refresh-token cookie. The frontend calls /api/auth/* through its own domain
+// (a Next.js rewrite), so browsers treat this as a first-party cookie and keep
+// it even when third-party cookies are blocked. SameSite=None + Secure still
+// covers direct cross-site calls. CORS only lets FRONTEND_URL read responses.
 const isProduction = env.NODE_ENV === 'production';
 const REFRESH_COOKIE = {
   httpOnly: true,
@@ -84,24 +84,23 @@ export default async function authRoutes(app: FastifyInstance) {
     };
   });
 
+  // Normally the token comes from the cookie. After Google sign-in the frontend
+  // sends it once in the body instead, so the cookie gets stored on its domain.
   app.post('/refresh', async (request, reply) => {
-    const refreshToken = request.cookies.refreshToken;
+    const body = z.object({ refreshToken: z.string().min(1).optional() }).safeParse(request.body ?? {});
+    const refreshToken = request.cookies.refreshToken || (body.success ? body.data.refreshToken : undefined);
     if (!refreshToken) {
       return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'No refresh token provided' } });
     }
 
-    try {
-      const result = await authService.refresh(refreshToken);
+    // Invalid or expired tokens throw UnauthorizedError, which the error handler turns into a 401
+    const result = await authService.refresh(refreshToken);
 
-      reply.setCookie('refreshToken', result.refreshToken, REFRESH_COOKIE);
+    reply.setCookie('refreshToken', result.refreshToken, REFRESH_COOKIE);
 
-      return {
-        accessToken: result.accessToken,
-      };
-    } catch (error) {
-      console.error('Error during token refresh:', error);
-      return reply.status(500).send({ error: { code: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred during token refresh' } });
-    }
+    return {
+      accessToken: result.accessToken,
+    };
   });
 
   app.post('/forgot-password', async (request) => {

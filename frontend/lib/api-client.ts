@@ -2,6 +2,12 @@ import { getAccessToken, setAccessToken } from './auth';
 
 const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
+// /api/auth/* is proxied through this site (see next.config.ts) so the
+// refresh-token cookie is first-party; everything else calls the API directly.
+function urlFor(path: string): string {
+  return typeof window !== 'undefined' && path.startsWith('/api/auth/') ? path : `${baseUrl}${path}`;
+}
+
 export interface ApiError {
   code: string;
   message: string;
@@ -29,7 +35,7 @@ class ApiClient {
     }
 
     const doFetch = () =>
-      fetch(`${baseUrl}${path}`, {
+      fetch(urlFor(path), {
         method,
         headers,
         credentials: 'include',
@@ -76,7 +82,7 @@ class ApiClient {
 
   private async tryRefresh(): Promise<boolean> {
     try {
-      const res = await fetch(`${baseUrl}/api/auth/refresh`, {
+      const res = await fetch(urlFor('/api/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
       });

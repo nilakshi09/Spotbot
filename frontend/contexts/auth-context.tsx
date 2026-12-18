@@ -72,10 +72,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     router.push('/dashboard');
   };
 
-  const loginWithTokens = async (accessToken: string) => {
+  const loginWithTokens = async (googleAccessToken: string, refreshToken: string) => {
+    // Google sign-in hands us the refresh token in the URL. Exchange it once so
+    // the backend stores it as a first-party cookie (keeps the user signed in
+    // across reloads) and returns a fresh access token.
+    let accessToken = googleAccessToken;
+    try {
+      const data = await apiClient.post<{ accessToken: string }>('/api/auth/refresh', { refreshToken });
+      accessToken = data.accessToken;
+    } catch {
+      // Still signed in for this tab; only reload persistence is lost
+    }
     setAccessToken(accessToken);
-    
-    // We can fetch user profile or let next refresh handle it
+
     const userProfile = await apiClient.get<User>('/api/users/me');
     const payloadStr = accessToken.split('.')[1];
     const decoded = JSON.parse(atob(payloadStr));
