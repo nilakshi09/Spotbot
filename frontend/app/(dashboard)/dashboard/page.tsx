@@ -30,7 +30,7 @@ const fadeUp = {
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { data: stats } = useDashboardStats();
+  const { data: stats, isLoading: statsLoading } = useDashboardStats();
   const searchParams = useSearchParams();
   const { toast } = useToast();
 
@@ -58,6 +58,9 @@ export default function DashboardPage() {
     weekday: 'long', month: 'long', day: 'numeric' 
   });
 
+  // "Welcome back" only once the user has completed a scan
+  const greeting = stats && stats.totalScans > 0 ? 'Welcome back' : 'Welcome';
+
   return (
     <div className="max-w-5xl mx-auto">
       <div className="mb-10">
@@ -65,7 +68,8 @@ export default function DashboardPage() {
           {...fadeUp}
           className="font-[family-name:var(--font-space-grotesk)] text-3xl font-bold text-white mb-2"
         >
-          Welcome back, {user.name.split(' ')[0]}
+          {/* Blank while loading, so the text doesn't change in front of the user */}
+          {statsLoading ? '\u00a0' : `${greeting}, ${user.name.split(' ')[0]}`}
         </motion.h1>
         <motion.p 
           {...fadeUp} transition={{ delay: 0.1, ...fadeUp.transition }}
