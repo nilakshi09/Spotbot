@@ -60,7 +60,7 @@ export const openApiSpec = {
             type: 'string',
             enum: ['low', 'medium', 'high'],
           },
-          realReach: { type: 'integer' },
+          realReach: { type: 'integer', nullable: true, description: 'Null when too few signals had data' },
           createdAt: { type: 'string', format: 'date-time' },
         },
       },

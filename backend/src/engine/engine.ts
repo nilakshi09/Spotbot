@@ -7,7 +7,7 @@ import { GrowthVelocityAnalyzer } from './analyzers/growth-velocity.js';
 import { EngagementBenchmarkAnalyzer } from './analyzers/engagement-benchmark.js';
 import { CommentSentimentAnalyzer } from './analyzers/comment-sentiment.js';
 import { SpikeDetectionAnalyzer } from './analyzers/spike-detection.js';
-import { computeCompositeScore, classifyRisk, estimateRealReach, generateRiskSummary } from './scoring.js';
+import { computeCompositeScore, classifyRisk, estimateRealReach, generateRiskSummary, hasEnoughEvidence } from './scoring.js';
 import { getYouTubeBenchmark } from './benchmarks.js';
 import { buildDailySeries, youtubeRoundingStep } from './history.js';
 
@@ -141,8 +141,8 @@ export class FraudEngine {
 
     const fraudScore = computeCompositeScore(signals);
     const riskLevel = classifyRisk(fraudScore);
-    const realReach = estimateRealReach(profile.followers, fraudScore);
-    const summary = generateRiskSummary(fraudScore, riskLevel, signals);
+    const realReach = hasEnoughEvidence(signals) ? estimateRealReach(profile.followers, fraudScore) : null;
+    const summary = generateRiskSummary(riskLevel, signals);
 
     return { fraudScore, riskLevel, realReach, summary, signals, profile, followerHistory };
   }

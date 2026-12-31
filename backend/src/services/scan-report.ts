@@ -1,6 +1,6 @@
 import type { scans, SubScores } from '../db/schema/scans.js';
 import type { AnalyzerResult } from '../engine/types.js';
-import { generateRiskSummary } from '../engine/scoring.js';
+import { generateRiskSummary, hasEnoughEvidence } from '../engine/scoring.js';
 
 // Turns a completed scan row into the report shape the frontend renders
 // (frontend/types/scan.ts → ScanResult). Used by both the private report
@@ -86,6 +86,10 @@ export function toScanReport(scan: ScanRow) {
   const rawHistory = (scan.rawData as { followerHistory?: { date: string; followers: number }[] } | null)
     ?.followerHistory ?? [];
 
+  const subScores = scan.subScores as unknown as Record<string, AnalyzerResult> | null;
+  // Checked here too, so reports saved before this rule also hide the estimate
+  const canEstimateReach = subScores !== null && hasEnoughEvidence(subScores);
+
   const availableSignals = signals.filter((s) => !s.insufficientData).length;
 
   return {
@@ -96,14 +100,14 @@ export function toScanReport(scan: ScanRow) {
     fraudScore,
     // Report components expect upper-case risk levels
     riskLevel: riskLevel.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH',
-    riskSummary: scan.subScores
-      ? generateRiskSummary(fraudScore, riskLevel, scan.subScores as unknown as Record<string, AnalyzerResult>)
-      : '',
-    realReach: {
-      estimatedReal,
-      total: followers,
-      percentage: followers > 0 ? Math.round((estimatedReal / followers) * 100) : 0,
-    },
+    riskSummary: subScores ? generateRiskSummary(riskLevel, subScores) : '',
+    realReach: canEstimateReach
+      ? {
+          estimatedReal,
+          total: followers,
+          percentage: followers > 0 ? Math.round((estimatedReal / followers) * 100) : 0,
+        }
+      : null,
     dataQuality: availableSignals === signals.length ? 'full' : 'partial',
     signalsUsed: availableSignals,
     signalsTotal: signals.length,

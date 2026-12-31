@@ -20,6 +20,7 @@ import { timeAgo } from '@/lib/format';
 import { CacheIndicator } from '@/components/report/cache-indicator';
 import { SignalCards, DataQualityNote } from '@/components/report/signal-cards';
 import { useCreateScan } from '@/hooks/use-create-scan';
+import { usePageTitle } from '@/contexts/page-title-context';
 
 const fadeUp = {
   initial: { opacity: 0, y: 20 },
@@ -54,6 +55,7 @@ export default function ScanResultPage() {
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  usePageTitle(scan ? `@${scan.handle}` : null);
 
   useEffect(() => {
     if (!params.id) return;

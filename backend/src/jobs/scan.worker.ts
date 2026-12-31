@@ -9,6 +9,7 @@ import { FraudEngine } from '../engine/engine.js';
 import { InstagramClient } from '../integrations/instagram.client.js';
 import { OpenAIClient } from '../integrations/openai.client.js';
 import { quotaService } from '../services/quota.service.js';
+import { scanCacheKey } from '../services/scan-cache.js';
 import { captureMessage } from '../config/sentry.js';
 import { track } from '../utils/metrics.js';
 import { businessLogger, logger } from '../utils/logger.js';
@@ -84,9 +85,9 @@ async function processScan(data: ScanJobData) {
       .recordSnapshot(platform, handle, result.profile.followers, channelId)
       .catch((err) => logger.warn({ err, scanId }, 'Failed to record follower snapshot'));
 
-    // 4. Cache result in Redis (key: scan:{platform}:{handle})
+    // 4. Cache result in Redis
     await redis.setex(
-      `scan:${platform}:${handle.toLowerCase()}`,
+      scanCacheKey(platform, handle),
       86400, // 24 hours
       JSON.stringify({ scanId, fraudScore: result.fraudScore, riskLevel: result.riskLevel }),
     ).catch((err) => logger.warn({ err, scanId }, 'Failed to cache scan result'));

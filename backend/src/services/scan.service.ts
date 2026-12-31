@@ -5,6 +5,7 @@ import { eq, and, sql, desc, asc, ilike, gte, lte, inArray, SQL } from 'drizzle-
 import { redis } from '../config/redis.js';
 import { scanQueue } from '../jobs/queue.js';
 import { quotaService } from './quota.service.js';
+import { scanCacheKey } from './scan-cache.js';
 import { ScanLimitError } from '../middleware/quota.middleware.js';
 import { AppError, NotFoundError } from '../middleware/error-handler.js';
 import { assertPlatformAvailable } from '../integrations/platforms.js';
@@ -26,10 +27,10 @@ export class ScanService {
     // 1. Normalize handle (lowercase, strip @ prefix)
     const normalizedHandle = cleanHandle.toLowerCase();
 
-    // 2. Check Redis cache (key: scan:{platform}:{handle})
+    // 2. Check Redis cache (shared 24h result cache)
     // The cache is shared across all users (a handle's score is the same for
     // everyone). A hit costs no API calls, so it doesn't use quota either.
-    const cached = await redis.get(`scan:${platform}:${normalizedHandle}`).catch(() => null);
+    const cached = await redis.get(scanCacheKey(platform, normalizedHandle)).catch(() => null);
     if (cached) {
       const { scanId } = JSON.parse(cached);
       const [existingScan] = await db.select().from(scans).where(eq(scans.id, scanId)).limit(1);
@@ -204,7 +205,7 @@ export class ScanService {
     const existing = await this.getScan(scanId, userId);
     
     // Clear redis cache
-    await redis.del(`scan:${existing.platform}:${existing.handle}`);
+    await redis.del(scanCacheKey(existing.platform, existing.handle));
     
     // Delete old scan (or we could just spawn a new one, but spec says "creates new scan job")
     // Creating a new scan is cleaner than modifying the existing one's status.

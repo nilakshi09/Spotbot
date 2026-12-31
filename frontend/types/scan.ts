@@ -90,11 +90,12 @@ export interface ScanResult {
   signals?: FraudSignal[];
   engagementDetails?: EngagementRateDetails;
   followerHistory?: FollowerHistoryPoint[];
+  /** null when too few signals had data to estimate it */
   realReach?: {
     estimatedReal: number;
     total: number;
     percentage: number;
-  };
+  } | null;
   shareStatus?: ShareStatus;
 }
 

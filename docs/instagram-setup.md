@@ -40,9 +40,14 @@ pick **Business** or **Creator**. Any small account works; it only acts as the "
 
 1. Open the **Graph API Explorer**: <https://developers.facebook.com/tools/explorer>
 2. Top right: select your app → **User or Page: Get User Access Token**.
-3. Tick these permissions: `instagram_basic`, `pages_show_list`, `pages_read_engagement`,
-   `business_management`.
+3. Tick these permissions: `instagram_basic`, `instagram_manage_insights`, `pages_show_list`,
+   `pages_read_engagement`. If your Page belongs to a Meta business portfolio, also tick `ads_read`.
+   (If one isn't in the list, add it to the app first: **Use cases → Instagram → Permissions and features**.)
 4. Click **Generate Access Token** and approve the popup (choose your Page and Instagram account).
+
+> **Shortcut for steps 5–7:** run `node backend/scripts/instagram-token.mjs`. It asks for the App ID,
+> App Secret and short token, then does the exchange, finds the account ID, tests it and saves both
+> values to `backend/.env`.
 
 ## 5. Make it long-lived
 
@@ -107,5 +112,6 @@ Restart the backend. The Instagram option in the scan form turns on automaticall
 |---|---|
 | "not found, or it is a personal account" | The handle doesn't exist or isn't a Business/Creator account |
 | "Authentication failed …" | Token expired or missing permissions — redo steps 4–5 |
+| "Application does not have permission for this action" | The token is missing `instagram_manage_insights` (or `ads_read` for a Page in a business portfolio) |
 | "rate limit reached" | Over ~200 calls/hour; the scan retries automatically |
 | "Not enough public data" | The account has no posts with visible like counts |

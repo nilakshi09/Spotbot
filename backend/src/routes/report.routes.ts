@@ -61,7 +61,7 @@ export default async function reportRoutes(app: FastifyInstance) {
         handle: scan.handle,
         fraudScore: scan.fraudScore || 0,
         riskLevel: scan.riskLevel || 'low',
-        realReach: scan.realReach || 0,
+        realReach: scan.realReach,
         cached: false,
         dataQuality: 'full',
         riskSummary: 'Analysis complete based on multiple signals',

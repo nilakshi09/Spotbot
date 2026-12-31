@@ -21,6 +21,7 @@ import {
   BarChart3
 } from "lucide-react";
 import { useDashboardStats } from "@/hooks/use-dashboard-stats";
+import { PageTitle, PageTitleProvider } from "@/contexts/page-title-context";
 
 const navLinks = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -59,6 +60,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   };
 
   return (
+    <PageTitleProvider>
     <div className="min-h-screen bg-[#0a0b0d] flex">
       {/* Mobile sidebar backdrop */}
       {mobileMenuOpen && (
@@ -235,9 +237,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h2 className="text-sm font-medium text-muted capitalize">
-              {pathname.split('/').pop() || 'Dashboard'}
-            </h2>
+            <PageTitle pathname={pathname} />
           </div>
 
           <div className="flex items-center gap-4">
@@ -291,11 +291,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
       </div>
     </div>
+    </PageTitleProvider>
   );
 }
 
 function QuotaIndicator() {
   const { data: stats, isLoading } = useDashboardStats();
+
+  // Couldn't load: show nothing rather than a spinner that never stops
+  if (!isLoading && !stats) return null;
 
   if (isLoading || !stats) {
     return (

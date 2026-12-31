@@ -178,7 +178,7 @@ export function PublicReportView({ scan }: PublicReportViewProps) {
         {scan.riskLevel && (
           <div className={`border-l-4 rounded-r-xl p-5 ${getRiskBg(scan.riskLevel)}`}>
             <p className="text-gray-300 text-sm leading-relaxed italic">
-              &ldquo;{getRiskDescription(scan.riskLevel)}&rdquo;
+              &ldquo;{scan.riskSummary || getRiskDescription(scan.riskLevel)}&rdquo;
             </p>
           </div>
         )}

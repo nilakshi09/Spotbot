@@ -28,7 +28,24 @@ export function getFollowerTier(followers: number): string {
   if (followers < 50_000) return 'micro';
   if (followers < 200_000) return 'mid';
   if (followers < 1_000_000) return 'macro';
-  return 'mega';
+  if (followers < 10_000_000) return 'mega';
+  if (followers < 100_000_000) return '10M+';
+  return '100M+';
+}
+
+// Engagement keeps falling as accounts grow, so comparing a 200M account with a
+// 1M one makes every giant look fake. These factors scale the niche's mega
+// benchmark down. They are our own rough estimates, not published figures.
+const HUGE_TIER_FACTORS: Record<string, number> = { '10M+': 0.5, '100M+': 0.15 };
+
+export function isHugeTier(tier: string): boolean {
+  return tier in HUGE_TIER_FACTORS;
+}
+
+// Instagram benchmark ER (%) for a niche and follower tier
+export function getInstagramBenchmark(niche: string, tier: string): number {
+  const byTier = BENCHMARKS[niche] ?? BENCHMARKS.general;
+  return isHugeTier(tier) ? byTier.mega * HUGE_TIER_FACTORS[tier] : byTier[tier];
 }
 
 // Niche detection from bio + category string

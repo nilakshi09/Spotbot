@@ -34,7 +34,8 @@ export interface AnalyzerResult {
 export interface FraudAnalysisResult {
   fraudScore: number;
   riskLevel: 'low' | 'medium' | 'high';
-  realReach: number;
+  /** null when too few signals had data to estimate it */
+  realReach: number | null;
   summary: string;
   signals: {
     growthVelocity: AnalyzerResult;

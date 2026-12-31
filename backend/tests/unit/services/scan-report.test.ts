@@ -35,7 +35,17 @@ const baseScan = {
 };
 
 describe('computeCompositeScore', () => {
-  it('ignores signals with no data (confidence 0)', () => {
+  it('leaves out signals with no data (confidence 0)', () => {
+    const score = computeCompositeScore({
+      engagementRate: signal(80, 1),
+      growthVelocity: signal(80, 1),
+      spikeDetection: signal(0, 0),
+      commentSentiment: signal(0, 0),
+    });
+    expect(score).toBe(80);
+  });
+
+  it('never calls an account high risk on one signal alone', () => {
     const withMissing = computeCompositeScore({
       engagementRate: signal(80, 1),
       growthVelocity: signal(0, 0),
@@ -44,7 +54,8 @@ describe('computeCompositeScore', () => {
     });
     // Only engagement had data, so the score is engagement's score — not
     // dragged down toward 0 by signals that had nothing to measure.
-    expect(withMissing).toBe(80);
+    // It is capped at "medium", because one signal is not enough for a verdict.
+    expect(withMissing).toBe(59);
   });
 });
 
@@ -80,6 +91,16 @@ describe('toScanReport', () => {
     expect(report.dataQuality).toBe('partial');
     expect(report.signalsUsed).toBe(2);
     expect(report.riskSummary).toContain('strong signs');
+  });
+
+  it('does not estimate reach or claim manipulation from one signal', () => {
+    const report = toScanReport({
+      ...baseScan,
+      subScores: { ...subScores, commentSentiment: signal(0, 0) },
+    });
+    expect(report.realReach).toBeNull();
+    expect(report.riskSummary).not.toContain('manipulation');
+    expect(report.riskSummary).toContain('Only 1 of 4 signals');
   });
 
   it('maps stored follower history to chart points', () => {

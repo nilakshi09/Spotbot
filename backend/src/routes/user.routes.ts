@@ -58,11 +58,16 @@ export default async function userRoutes(app: FastifyInstance) {
 
     const { scanLimit, scansUsed, plan, billingCycleStart } = org[0];
 
+    // gte() converts the Date for the driver; a Date placed directly in sql`` throws
+    const inCurrentCycle = billingCycleStart
+      ? gte(scans.createdAt, billingCycleStart)
+      : sql`${scans.createdAt} >= date_trunc('month', current_date)`;
+
     const stats = await db.select({
       totalScans: sql<number>`count(case when ${scans.status} = 'completed' then 1 end)::int`,
       avgFraudScore: sql<number>`round(avg(case when ${scans.status} = 'completed' then ${scans.fraudScore} end)::numeric, 1)::float`,
       highRiskCount: sql<number>`count(case when ${scans.status} = 'completed' and ${scans.riskLevel} = 'high' then 1 end)::int`,
-      scansThisMonth: sql<number>`count(case when ${scans.createdAt} >= coalesce(${billingCycleStart}, date_trunc('month', current_date)) then 1 end)::int`,
+      scansThisMonth: sql<number>`count(case when ${inCurrentCycle} then 1 end)::int`,
     }).from(scans).where(eq(scans.userId, userId));
 
     const result = stats[0];

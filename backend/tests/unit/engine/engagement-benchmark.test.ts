@@ -33,4 +33,17 @@ describe('EngagementBenchmarkAnalyzer', () => {
     expect(result.score).toBeGreaterThanOrEqual(20);
     expect(result.summary).toContain('possible engagement pod');
   });
+
+  it('compares very large accounts with their own size, not with 1M accounts', () => {
+    // Real @nike numbers from 2026-12-31
+    const posts = Array.from({ length: 20 }, (_, i) => ({ ...organicData.posts[0], id: String(i), likes: 201_600, commentsCount: 911 }));
+    const nike = { ...organicData.profile, followers: 289_422_769, bio: 'Just Do It.', category: '' };
+    const result = analyzer.analyze(nike, posts);
+    expect((result.details as any).tier).toBe('100M+');
+    expect(result.score).toBeLessThan(60);
+
+    const popular = analyzer.analyze(nike, posts.map((p) => ({ ...p, likes: 5_000_000 })));
+    expect(popular.score).toBe(0);
+    expect(popular.summary).not.toContain('pod');
+  });
 });

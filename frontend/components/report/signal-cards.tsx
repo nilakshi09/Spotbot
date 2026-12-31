@@ -44,8 +44,8 @@ export function DataQualityNote({ used, total }: { used?: number; total?: number
   if (used === undefined || total === undefined || used >= total) return null;
   return (
     <p className="text-xs text-gray-400 mt-3">
-      Score based on {used} of {total} signals. Signals marked &ldquo;No data&rdquo; had nothing to
-      measure yet and were left out instead of being counted as clean.
+      {used < 2 && <span className="font-semibold text-yellow-400">{'Limited data. '}</span>}
+      {`Score based on ${used} of ${total} signals. Signals marked “No data” had nothing to measure yet and were left out instead of being counted as clean.`}
     </p>
   );
 }

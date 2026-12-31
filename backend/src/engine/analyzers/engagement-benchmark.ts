@@ -1,6 +1,6 @@
 import { ProfileData, AnalyzerResult } from '../types.js';
 import { InstagramPost } from '../../integrations/instagram.client.js';
-import { BENCHMARKS, getFollowerTier, detectNiche, getYouTubeSubscriberTier } from '../benchmarks.js';
+import { getFollowerTier, getInstagramBenchmark, isHugeTier, detectNiche, getYouTubeSubscriberTier } from '../benchmarks.js';
 import type { YouTubeChannel, YouTubeVideo } from '../../integrations/youtube.client.js';
 
 export class EngagementBenchmarkAnalyzer {
@@ -24,10 +24,7 @@ export class EngagementBenchmarkAnalyzer {
     const tier = getFollowerTier(profile.followers);
     const niche = detectNiche(profile.bio, profile.category);
 
-    // Look up benchmark median ER from benchmarks.ts for (niche, tier)
-    // Fall back to tier-only benchmark if niche not found
-    const nicheBenchmarks = BENCHMARKS[niche] || BENCHMARKS['general'];
-    const benchmarkER = nicheBenchmarks[tier] || BENCHMARKS['general'][tier];
+    const benchmarkER = getInstagramBenchmark(niche, tier);
 
     const ratio = accountER / benchmarkER;
 
@@ -48,9 +45,11 @@ export class EngagementBenchmarkAnalyzer {
       score = lerp(80, 100, Math.min(1, 1 - ratio / 0.2));
     }
 
-    // ALSO flag abnormally HIGH engagement (ratio > 3.0) as potential engagement pod
+    // ALSO flag abnormally HIGH engagement (ratio > 3.0) as potential engagement pod.
+    // Not for 10M+ accounts: pods are far too small to move their numbers, and
+    // engagement varies widely at that size.
     let summary = `Engagement rate is ${accountER.toFixed(2)}% (benchmark: ${benchmarkER.toFixed(2)}%).`;
-    if (ratio > 3.0) {
+    if (ratio > 3.0 && !isHugeTier(tier)) {
       score = Math.min(score + 20, 100);
       summary += " Abnormally high engagement detected, possible engagement pod.";
     }

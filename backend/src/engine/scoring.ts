@@ -7,6 +7,16 @@ const WEIGHTS = {
   spikeDetection: 0.20,
 };
 
+// Below this many signals with data, a score is only an early indication
+const MIN_SIGNALS_FOR_VERDICT = 2;
+// Highest score one signal can give on its own (top of "medium")
+const MAX_SINGLE_SIGNAL_SCORE = 59;
+
+/** True when enough signals had data to call an account high risk. */
+export function hasEnoughEvidence(signals: Record<string, AnalyzerResult>): boolean {
+  return Object.values(signals).filter((s) => s.confidence > 0).length >= MIN_SIGNALS_FOR_VERDICT;
+}
+
 export function computeCompositeScore(signals: {
   growthVelocity: AnalyzerResult;
   engagementRate: AnalyzerResult;
@@ -25,7 +35,8 @@ export function computeCompositeScore(signals: {
 
   if (totalWeight === 0) return 0; // fallback if no data
   
-  return Math.round(weightedSum / totalWeight);
+  const score = Math.round(weightedSum / totalWeight);
+  return hasEnoughEvidence(signals) ? score : Math.min(score, MAX_SINGLE_SIGNAL_SCORE);
 }
 
 export function classifyRisk(score: number): 'low' | 'medium' | 'high' {
@@ -40,7 +51,15 @@ export function estimateRealReach(followers: number, fraudScore: number): number
 }
 
 export function generateRiskSummary(
-  fraudScore: number,
+  riskLevel: 'low' | 'medium' | 'high',
+  signals: Record<string, AnalyzerResult>
+): string {
+  const summary = describeRisk(riskLevel, signals);
+  if (hasEnoughEvidence(signals)) return summary;
+  return `${summary} Only 1 of ${Object.keys(signals).length} signals had data, so treat this as an early indication, not a verdict.`;
+}
+
+function describeRisk(
   riskLevel: 'low' | 'medium' | 'high',
   signals: Record<string, AnalyzerResult>
 ): string {
@@ -49,7 +68,12 @@ export function generateRiskSummary(
     const measured = (key: string) => (signals[key]?.confidence ?? 0) > 0;
     const findings: string[] = [];
     if (measured('growthVelocity') || measured('spikeDetection')) findings.push('growth is steady');
-    if (measured('engagementRate')) findings.push('engagement is in the normal range');
+    if (measured('engagementRate')) {
+      const ratio = signals.engagementRate.details?.ratio;
+      findings.push(typeof ratio === 'number' && ratio > 3
+        ? 'engagement is well above average'
+        : 'engagement is in the normal range');
+    }
     if (measured('commentSentiment')) findings.push('comments look authentic');
 
     const detail = findings.length
@@ -60,7 +84,13 @@ export function generateRiskSummary(
 
   const sentences = [];
   
-  if (riskLevel === 'high') {
+  // Low engagement alone has many ordinary causes, so don't call it manipulation
+  const elevated = Object.entries(signals).filter(([, s]) => s.confidence > 0 && s.score >= 30);
+  const onlyEngagement = elevated.length === 1 && elevated[0][0] === 'engagementRate';
+
+  if (onlyEngagement) {
+    sentences.push('Engagement is unusual for an account this size. That can point to fake followers, but it also has ordinary causes.');
+  } else if (riskLevel === 'high') {
     sentences.push("This account shows strong signs of audience manipulation.");
   } else {
     sentences.push("This account shows moderate signs of irregular growth or engagement.");
@@ -97,7 +127,7 @@ export function generateRiskSummary(
     }
   }
 
-  if (sentences.length === 1) {
+  if (sentences.length === 1 && !onlyEngagement) {
     sentences.push("Some irregularities were detected across multiple signals but no single red flag stood out.");
   }
 
