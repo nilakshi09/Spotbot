@@ -5,7 +5,8 @@ import { eq } from 'drizzle-orm';
 import { env } from '../config/env.js';
 import { businessLogger } from '../utils/logger.js';
 import { quotaService } from './quota.service.js';
-import { SCAN_LIMIT } from '../config/scan-limit.js';
+import { pdfQuotaService } from './pdf-quota.service.js';
+import { getPlanLimits } from '../config/plan-limits.js';
 
 // Define error classes internally if they don't exist, or just use Error
 export class NotFoundError extends Error {
@@ -33,6 +34,7 @@ export class BillingService {
     if (!org) throw new NotFoundError('Organization');
 
     const plan = PLANS[org.plan as PlanName];
+    const limits = getPlanLimits(org.plan);
 
     let stripeSubscription = null;
     let nextBillingDate = null;
@@ -56,8 +58,10 @@ if (currentPeriodEnd) {
       plan: org.plan,
       planName: plan.name,
       price: plan.price,
-      scanLimit: SCAN_LIMIT,
+      scanLimit: limits.scans,
       scansUsed: org.scansUsed,
+      pdfLimit: limits.pdfs,
+      pdfsUsed: await pdfQuotaService.getUsed(orgId, org.billingCycleStart),
       seats: plan.seats,
       billingCycleStart: org.billingCycleStart,
       nextBillingDate,
@@ -249,20 +253,25 @@ if (currentPeriodEnd) {
     if (!org) throw new NotFoundError('Organization')
 
     const isOnFreePlan = org.plan === 'free'
-    const scansRemaining = Math.max(0, SCAN_LIMIT - org.scansUsed)
-    const isTrialExpired = isOnFreePlan && org.scansUsed >= SCAN_LIMIT
+    const scanLimit = getPlanLimits(org.plan).scans
+    const scansRemaining = Math.max(0, scanLimit - org.scansUsed)
+    const isTrialExpired = isOnFreePlan && org.scansUsed >= scanLimit
 
     return {
       isOnFreePlan,
       isTrialExpired,
       scansRemaining,
       scansUsed: org.scansUsed,
-      scanLimit: SCAN_LIMIT,
+      scanLimit,
       // Trial nudges are only for free-plan orgs
       nudgeLevel: !isOnFreePlan
         ? 'none'
         : isTrialExpired
         ? 'expired'
+        : scansRemaining <= 5
+        ? 'urgent'
+        : org.scansUsed >= scanLimit * 0.8
+        ? 'gentle'
         : 'none',
     }
   }

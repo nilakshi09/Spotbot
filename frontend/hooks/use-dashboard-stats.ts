@@ -1,31 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import { DashboardStats } from '../types/scan';
 
+export const DASHBOARD_STATS_KEY = ['dashboard-stats'];
+
 export function useDashboardStats() {
-  const [data, setData] = useState<DashboardStats | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    apiClient.get<DashboardStats>('/api/users/me/stats')
-      .then(stats => {
-        if (mounted) {
-          setData(stats);
-          setIsLoading(false);
-        }
-      })
-      .catch(err => {
-        if (mounted) {
-          setError(err);
-          setIsLoading(false);
-        }
-      });
-    return () => { mounted = false; };
-  }, []);
-
-  return { data, isLoading, error };
+  return useQuery({
+    queryKey: DASHBOARD_STATS_KEY,
+    queryFn: () => apiClient.get<DashboardStats>('/api/users/me/stats'),
+  });
 }

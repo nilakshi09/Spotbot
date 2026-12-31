@@ -7,6 +7,8 @@ export interface Subscription {
   price: number | null
   scanLimit: number
   scansUsed: number
+  pdfLimit: number
+  pdfsUsed: number
   seats: number
   billingCycleStart: string | null
   nextBillingDate: string | null

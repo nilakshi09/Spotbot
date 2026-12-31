@@ -72,7 +72,7 @@ export function UpgradeWall({ limit, plan, onDismiss, isOpen = true, customMessa
                       <div className="bg-zinc-800/30 border border-zinc-800 rounded-xl p-5 flex flex-col opacity-60 grayscale relative overflow-hidden">
                         <div className="text-sm font-semibold text-zinc-400 mb-1">Free</div>
                         <div className="text-2xl font-bold text-white mb-1">$0<span className="text-sm font-normal text-zinc-500">/mo</span></div>
-                        <div className="text-xs text-zinc-500 mb-4">Unlimited scans</div>
+                        <div className="text-xs text-zinc-500 mb-4">100 scans + 100 PDFs/mo</div>
                         <ul className="text-xs text-zinc-400 space-y-2 flex-1 mb-4">
                           <li className="flex gap-2"><Check className="h-3.5 w-3.5 shrink-0" /> Basic Analysis</li>
                         </ul>
@@ -86,10 +86,10 @@ export function UpgradeWall({ limit, plan, onDismiss, isOpen = true, customMessa
                         </div>
                         <div className="text-sm font-semibold text-blue-400 mb-1">Starter</div>
                         <div className="text-2xl font-bold text-white mb-1">$49<span className="text-sm font-normal text-zinc-500">/mo</span></div>
-                        <div className="text-xs text-zinc-400 mb-4">Unlimited scans</div>
+                        <div className="text-xs text-zinc-400 mb-4">500 scans + 500 PDFs/mo</div>
                         <ul className="text-xs text-zinc-300 space-y-2 flex-1 mb-4">
-                          <li className="flex gap-2"><Check className="h-3.5 w-3.5 text-blue-400 shrink-0" /> Deep Fraud Analysis</li>
-                          <li className="flex gap-2"><Check className="h-3.5 w-3.5 text-blue-400 shrink-0" /> PDF Reports</li>
+                          <li className="flex gap-2"><Check className="h-3.5 w-3.5 text-blue-400 shrink-0" /> Bulk Scanning</li>
+                          <li className="flex gap-2"><Check className="h-3.5 w-3.5 text-blue-400 shrink-0" /> 3 Team Seats</li>
                         </ul>
                         <Link 
                           href="/billing?plan=starter" 
@@ -103,9 +103,9 @@ export function UpgradeWall({ limit, plan, onDismiss, isOpen = true, customMessa
                       <div className="bg-purple-900/10 border border-purple-500/30 rounded-xl p-5 flex flex-col">
                         <div className="text-sm font-semibold text-purple-400 mb-1">Pro</div>
                         <div className="text-2xl font-bold text-white mb-1">$149<span className="text-sm font-normal text-zinc-500">/mo</span></div>
-                        <div className="text-xs text-zinc-400 mb-4">Unlimited scans</div>
+                        <div className="text-xs text-zinc-400 mb-4">2,000 scans + 2,000 PDFs/mo</div>
                         <ul className="text-xs text-zinc-300 space-y-2 flex-1 mb-4">
-                          <li className="flex gap-2"><Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Bulk Scanning</li>
+                          <li className="flex gap-2"><Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> 10 Team Seats</li>
                           <li className="flex gap-2"><Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> API Access</li>
                         </ul>
                         <Link 

@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { logger } from '../utils/logger'
 import { AppError, NotFoundError } from './error-handler'
 import { quotaService } from '../services/quota.service'
-import { SCAN_LIMIT } from '../config/scan-limit'
+import { getPlanLimits } from '../config/plan-limits'
 
 export class ScanLimitError extends AppError {
   constructor(used: number, limit: number, plan: string) {
@@ -37,11 +37,12 @@ export async function checkScanQuota(
     throw new NotFoundError('Organization')
   }
 
-  if (org.scansUsed >= SCAN_LIMIT) {
+  const scanLimit = getPlanLimits(org.plan).scans
+  if (org.scansUsed >= scanLimit) {
     logger.info(
-      { orgId, scansUsed: org.scansUsed, scanLimit: SCAN_LIMIT, plan: org.plan },
+      { orgId, scansUsed: org.scansUsed, scanLimit, plan: org.plan },
       'Scan quota exceeded',
     )
-    throw new ScanLimitError(org.scansUsed, SCAN_LIMIT, org.plan)
+    throw new ScanLimitError(org.scansUsed, scanLimit, org.plan)
   }
 }

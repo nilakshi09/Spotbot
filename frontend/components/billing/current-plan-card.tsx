@@ -128,6 +128,12 @@ export function CurrentPlanCard({ subscription, isLoading }: { subscription?: Su
               style={{ width: `${Math.min(100, (subscription.scansUsed / subscription.scanLimit) * 100)}%` }}
             />
           </div>
+          {subscription.pdfLimit !== undefined && (
+            <div className="mt-3 flex justify-between text-sm">
+              <span className="text-gray-400">PDF Downloads</span>
+              <span className="text-white font-medium">{subscription.pdfsUsed} / {isUnlimitedScans(subscription.pdfLimit) ? 'Unlimited' : subscription.pdfLimit} used</span>
+            </div>
+          )}
         </div>
 
         <div className="mt-8">

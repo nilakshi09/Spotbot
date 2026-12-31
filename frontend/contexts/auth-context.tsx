@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
+import { useQueryClient } from '@tanstack/react-query';
 import { setAccessToken, clearTokens } from '@/lib/auth';
 
 export interface User {
@@ -29,6 +30,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
@@ -115,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // ignore
     }
     clearTokens();
+    queryClient.clear(); // the next user must not see this one's data
     setUser(null);
     router.push('/login');
   };

@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { DASHBOARD_STATS_KEY } from '@/hooks/use-dashboard-stats';
 import { Search, Camera, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient, ApiClientError } from '@/lib/api-client';
@@ -14,6 +16,7 @@ export function QuickScanInput() {
   const [platform, setPlatform] = useState<Platform>('instagram');
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [showUpgradeWall, setShowUpgradeWall] = useState(false);
   const [limitDetails, setLimitDetails] = useState<{used:number,limit:number,plan:string} | null>(null);
 
@@ -34,6 +37,7 @@ export function QuickScanInput() {
         return;
       }
 
+      queryClient.invalidateQueries({ queryKey: DASHBOARD_STATS_KEY }); // scan count changed
       router.push(`/scan/${scanId}`);
     } catch (error: unknown) {
       if (error instanceof ApiClientError && error.status === 402 && error.error.code === 'SCAN_LIMIT_REACHED') {

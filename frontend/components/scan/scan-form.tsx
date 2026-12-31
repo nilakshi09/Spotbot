@@ -2,11 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { Search, Camera, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { UpgradeWall } from '../billing/upgrade-wall';
-import { useDashboardStats } from '@/hooks/use-dashboard-stats';
+import { useDashboardStats, DASHBOARD_STATS_KEY } from '@/hooks/use-dashboard-stats';
 import { getLabel } from '@/lib/platform-labels';
 import type { Platform } from '@/types/scan';
 import { useAvailablePlatforms } from '@/hooks/use-platforms';
@@ -25,6 +26,7 @@ export function ScanForm() {
       ? (chosenPlatform === 'instagram' ? 'youtube' : 'instagram')
       : chosenPlatform;
   const router = useRouter();
+  const queryClient = useQueryClient();
   
   const [showUpgradeWall, setShowUpgradeWall] = useState(false);
   const [limitDetails, setLimitDetails] = useState<{used:number,limit:number,plan:string} | null>(null);
@@ -60,6 +62,7 @@ export function ScanForm() {
         return;
       }
 
+      queryClient.invalidateQueries({ queryKey: DASHBOARD_STATS_KEY }); // scan count changed
       router.push(`/scan/${scanId}`);
     } catch (error: unknown) {
       if (error instanceof ApiClientError && error.status === 402 && error.error.code === 'SCAN_LIMIT_REACHED') {

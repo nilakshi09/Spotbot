@@ -6,7 +6,7 @@ import { organizations } from '../db/schema/organizations.js';
 import { users } from '../db/schema/users.js';
 import { refreshTokens } from '../db/schema/refresh_tokens.js';
 import { eq, and, sql, asc, desc, gte, inArray } from 'drizzle-orm';
-import { SCAN_LIMIT } from '../config/scan-limit.js';
+import { getPlanLimits } from '../config/plan-limits.js';
 import { verifyAccessToken } from '../middleware/auth.middleware.js';
 import { UnauthorizedError, AppError } from '../middleware/error-handler.js';
 import bcrypt from 'bcrypt';
@@ -80,7 +80,7 @@ export default async function userRoutes(app: FastifyInstance) {
       avgFraudScore: result.avgFraudScore || 0,
       highRiskCount: result.highRiskCount || 0,
       scansThisMonth: result.scansThisMonth || 0,
-      scanLimit: SCAN_LIMIT,
+      scanLimit: getPlanLimits(plan).scans,
       scansUsed,
       planName: plan,
       trial: trialStatus,

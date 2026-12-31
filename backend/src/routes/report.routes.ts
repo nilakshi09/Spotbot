@@ -9,8 +9,9 @@ import { toScanReport } from '../services/scan-report.js';
 import { ScanService } from '../services/scan.service.js';
 import { reportShareService } from '../services/report-share.service.js';
 import { redis } from '../config/redis.js';
-import { AppError } from '../middleware/error-handler.js';
-import { whiteLabelService, DEFAULT_BRANDING } from '../services/white-label.service.js';
+import { pdfQuotaService } from '../services/pdf-quota.service.js';
+import { AppError, NotFoundError } from '../middleware/error-handler.js';
+import { whiteLabelService } from '../services/white-label.service.js';
 import { users } from '../db/schema/users.js';
 
 const scanService = new ScanService();
@@ -88,21 +89,24 @@ export default async function reportRoutes(app: FastifyInstance) {
       const userResult = await db.query.users.findFirst({
         where: eq(users.id, userId),
         columns: { organizationId: true },
-        with: { organization: { columns: { plan: true } } },
       });
       const orgId = userResult?.organizationId;
 
-      // PDF export is a Starter+ feature (see pricing)
-      if (!userResult?.organization || userResult.organization.plan === 'free') {
-        throw new AppError(402, 'PDF export is available on the Starter plan and above.', 'PLAN_NOT_SUPPORTED');
-      }
-      const branding = orgId ? await whiteLabelService.getBranding(orgId) : DEFAULT_BRANDING;
-      const logo = orgId && branding.logoUrl && !branding.hideSpotbotLogo
+      if (!orgId) throw new NotFoundError('Organization');
+      const branding = await whiteLabelService.getBranding(orgId);
+      const logo = branding.logoUrl && !branding.hideSpotbotLogo
         ? await logoService.get(orgId)
         : null;
 
       // Generated on demand and sent straight back — nothing is stored
-      const pdf = await pdfService.renderReport(toScanReport(scan), branding, logo ?? undefined);
+      const releasePdf = await pdfQuotaService.reserve(orgId);
+      let pdf;
+      try {
+        pdf = await pdfService.renderReport(toScanReport(scan), branding, logo ?? undefined);
+      } catch (err) {
+        await releasePdf(); // a failed PDF doesn't use up the limit
+        throw err;
+      }
       const fileName = `spotbot-${scan.platform}-${scan.handle.replace(/[^a-z0-9._-]/gi, '')}.pdf`;
 
       return reply

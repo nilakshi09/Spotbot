@@ -281,14 +281,14 @@ function ScanReportContent({
             </div>
           )}
 
-          {/* PDF download (Starter plan and above) */}
+          {/* PDF download (monthly limit per plan) */}
           {pdfState === 'upgrade' ? (
             <Link
               href="/billing"
               className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20"
             >
               <Download className="w-4 h-4" />
-              Upgrade for PDF
+              PDF limit reached · Upgrade
             </Link>
           ) : (
           <button

@@ -44,7 +44,7 @@ export function TrialNudgeBanner({ trial }: { trial: TrialStatus }) {
         return {
           containerClass: 'bg-red-400/10 border border-red-400/20 text-red-300',
           icon: <AlertTriangle className="h-5 w-5 text-red-400 shrink-0 mt-0.5" />,
-          title: '⚠️ Last free scan remaining!',
+          title: `⚠️ Only ${trial.scansRemaining} free ${trial.scansRemaining === 1 ? 'scan' : 'scans'} left this month!`,
           subtitle: 'Upgrade now to keep analyzing influencers.',
           buttonText: 'Upgrade to Starter →',
           buttonLink: '/billing',

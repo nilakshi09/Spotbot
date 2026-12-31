@@ -38,16 +38,16 @@ export function FreePlanBanner() {
         </div>
 
         <p className="text-indigo-200/80 mb-6 max-w-xl">
-          Scans are unlimited on every plan. Upgrade to unlock PDF exports and team features.
+          You get 100 scans and 100 PDF downloads every month. Upgrade for higher limits, bulk scanning and team seats.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           <div className="bg-black/20 rounded-lg p-4">
             <div className="text-sm font-medium text-gray-400 mb-1">Current Plan</div>
             <ul className="text-sm text-gray-300 space-y-1">
-              <li>• Unlimited scans</li>
+              <li>• 100 scans/mo</li>
+              <li>• 100 PDFs/mo</li>
               <li>• 1 seat</li>
-              <li>• Web reports only</li>
             </ul>
           </div>
           
@@ -58,9 +58,9 @@ export function FreePlanBanner() {
           <div className="bg-indigo-500/10 rounded-lg p-4 border border-indigo-500/20">
             <div className="text-sm font-medium text-indigo-300 mb-1">After Upgrading</div>
             <ul className="text-sm text-indigo-100 space-y-1">
-              <li>• Unlimited scans</li>
-              <li>• 3+ seats</li>
-              <li>• PDF + sharing</li>
+              <li>• 500+ scans/mo</li>
+              <li>• 500+ PDFs/mo</li>
+              <li>• 3+ seats and bulk scanning</li>
             </ul>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { SCAN_LIMIT } from '../config/scan-limit.js';
+import { PLAN_LIMITS } from '../config/plan-limits.js';
 import Stripe from 'stripe';
 import { env } from '../config/env.js';
 import { AppError } from '../middleware/error-handler.js';
@@ -26,28 +26,28 @@ export const PLANS = {
   free: {
     name: 'Free',
     priceId: null,
-    scanLimit: SCAN_LIMIT,
+    scanLimit: PLAN_LIMITS.free.scans,
     seats: 1,
     price: 0,
   },
   starter: {
     name: 'Starter',
     priceId: env.STRIPE_STARTER_PRICE_ID,
-    scanLimit: SCAN_LIMIT,
+    scanLimit: PLAN_LIMITS.starter.scans,
     seats: 3,
     price: 49,
   },
   pro: {
     name: 'Pro',
     priceId: env.STRIPE_PRO_PRICE_ID,
-    scanLimit: SCAN_LIMIT,
+    scanLimit: PLAN_LIMITS.pro.scans,
     seats: 10,
     price: 149,
   },
   enterprise: {
     name: 'Enterprise',
     priceId: null,   // custom pricing, handled manually
-    scanLimit: SCAN_LIMIT,
+    scanLimit: PLAN_LIMITS.enterprise.scans,
     seats: 999999,
     price: null,
   },
