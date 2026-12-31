@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { env } from '../config/env.js';
 import { businessLogger } from '../utils/logger.js';
 import { quotaService } from './quota.service.js';
+import { SCAN_LIMIT } from '../config/scan-limit.js';
 
 // Define error classes internally if they don't exist, or just use Error
 export class NotFoundError extends Error {
@@ -55,7 +56,7 @@ if (currentPeriodEnd) {
       plan: org.plan,
       planName: plan.name,
       price: plan.price,
-      scanLimit: org.scanLimit,
+      scanLimit: SCAN_LIMIT,
       scansUsed: org.scansUsed,
       seats: plan.seats,
       billingCycleStart: org.billingCycleStart,
@@ -242,31 +243,26 @@ if (currentPeriodEnd) {
       where: eq(organizations.id, orgId),
       columns: {
         plan: true,
-        scanLimit: true,
         scansUsed: true,
       },
     })
     if (!org) throw new NotFoundError('Organization')
 
     const isOnFreePlan = org.plan === 'free'
-    const scansRemaining = Math.max(0, org.scanLimit - org.scansUsed)
-    const isTrialExpired = isOnFreePlan && org.scansUsed >= org.scanLimit
+    const scansRemaining = Math.max(0, SCAN_LIMIT - org.scansUsed)
+    const isTrialExpired = isOnFreePlan && org.scansUsed >= SCAN_LIMIT
 
     return {
       isOnFreePlan,
       isTrialExpired,
       scansRemaining,
       scansUsed: org.scansUsed,
-      scanLimit: org.scanLimit,
+      scanLimit: SCAN_LIMIT,
       // Trial nudges are only for free-plan orgs
       nudgeLevel: !isOnFreePlan
         ? 'none'
         : isTrialExpired
         ? 'expired'
-        : scansRemaining === 1
-        ? 'urgent'
-        : org.scansUsed >= 3
-        ? 'gentle'
         : 'none',
     }
   }

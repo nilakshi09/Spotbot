@@ -3,6 +3,7 @@ import { organizations } from '../db/schema'
 import { and, eq, isNull, lte, sql } from 'drizzle-orm'
 import { logger } from '../utils/logger'
 import { NotFoundError } from '../middleware/error-handler'
+import { SCAN_LIMIT } from '../config/scan-limit'
 
 export class QuotaService {
 
@@ -71,7 +72,6 @@ export class QuotaService {
       where: eq(organizations.id, orgId),
       columns: {
         plan: true,
-        scanLimit: true,
         scansUsed: true,
         billingCycleStart: true,
       },
@@ -79,16 +79,16 @@ export class QuotaService {
 
     if (!org) throw new NotFoundError('Organization')
 
-    const remaining = Math.max(0, org.scanLimit - org.scansUsed)
-    const percentUsed = Math.round((org.scansUsed / org.scanLimit) * 100)
+    const remaining = Math.max(0, SCAN_LIMIT - org.scansUsed)
+    const percentUsed = Math.round((org.scansUsed / SCAN_LIMIT) * 100)
 
     return {
       plan: org.plan,
-      scanLimit: org.scanLimit,
+      scanLimit: SCAN_LIMIT,
       scansUsed: org.scansUsed,
       remaining,
       percentUsed,
-      isAtLimit: org.scansUsed >= org.scanLimit,
+      isAtLimit: org.scansUsed >= SCAN_LIMIT,
       billingCycleStart: org.billingCycleStart,
     }
   }

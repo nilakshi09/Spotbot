@@ -21,6 +21,7 @@ import {
   BarChart3
 } from "lucide-react";
 import { useDashboardStats } from "@/hooks/use-dashboard-stats";
+import { isUnlimitedScans } from "@/lib/plans";
 import { PageTitle, PageTitleProvider } from "@/contexts/page-title-context";
 
 const navLinks = [
@@ -329,7 +330,9 @@ function QuotaIndicator() {
         {percentUsed >= 100 ? (
           "Upgrade"
         ) : (
-          `${stats.scansUsed} / ${stats.scanLimit} scans`
+          isUnlimitedScans(stats.scanLimit)
+            ? `${stats.scansUsed} ${stats.scansUsed === 1 ? 'scan' : 'scans'} this month`
+            : `${stats.scansUsed} / ${stats.scanLimit} scans`
         )}
       </span>
     </Link>

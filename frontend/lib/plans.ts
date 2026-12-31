@@ -13,16 +13,23 @@ export interface PlanConfig {
   highlighted?: boolean
 }
 
+// Backend value meaning "no limit"
+const UNLIMITED_SCANS = 999999
+
+export function isUnlimitedScans(limit: number): boolean {
+  return limit >= UNLIMITED_SCANS
+}
+
 export const PLANS: PlanConfig[] = [
   {
     id: 'free',
     name: 'Free',
     price: 0,
     priceId: null,
-    scanLimit: 5,
+    scanLimit: UNLIMITED_SCANS,
     seats: 1,
     features: [
-      '5 scans per month',
+      'Unlimited scans',
       'Web-based reports',
       'Instagram & YouTube',
       'Basic fraud score',
@@ -33,12 +40,12 @@ export const PLANS: PlanConfig[] = [
     name: 'Starter',
     price: 49,
     priceId: process.env.NEXT_PUBLIC_STRIPE_STARTER_PRICE_ID ?? null,
-    scanLimit: 100,
+    scanLimit: UNLIMITED_SCANS,
     seats: 3,
     badge: 'Most Popular',
     highlighted: true,
     features: [
-      '100 scans per month',
+      'Unlimited scans',
       'PDF export',
       'Report sharing',
       'Up to 3 seats',
@@ -50,10 +57,10 @@ export const PLANS: PlanConfig[] = [
     name: 'Pro',
     price: 149,
     priceId: process.env.NEXT_PUBLIC_STRIPE_PRO_PRICE_ID ?? null,
-    scanLimit: 500,
+    scanLimit: UNLIMITED_SCANS,
     seats: 10,
     features: [
-      '500 scans per month',
+      'Unlimited scans',
       'Priority processing',
       'Bulk scanning (CSV)',
       'Up to 10 seats',
@@ -66,7 +73,7 @@ export const PLANS: PlanConfig[] = [
     name: 'Enterprise',
     price: null,
     priceId: null,
-    scanLimit: 999999,
+    scanLimit: UNLIMITED_SCANS,
     seats: 999999,
     features: [
       'Unlimited scans',

@@ -1,11 +1,10 @@
 import { motion } from 'framer-motion'
 import { Zap, ArrowRight } from 'lucide-react'
-import { TrialStatus } from '@/types/scan'
 import { useCheckout } from '@/hooks/use-checkout'
 import { getPlanById } from '@/lib/plans'
 import { StripeRedirectOverlay } from './stripe-redirect-overlay'
 
-export function FreePlanBanner({ trial }: { trial: TrialStatus }) {
+export function FreePlanBanner() {
   const { mutate: checkout, isPending } = useCheckout()
   const starterPlan = getPlanById('starter')
 
@@ -39,16 +38,14 @@ export function FreePlanBanner({ trial }: { trial: TrialStatus }) {
         </div>
 
         <p className="text-indigo-200/80 mb-6 max-w-xl">
-          {trial.isTrialExpired 
-            ? `You've used all ${trial.scanLimit} free scans. Upgrade now to continue analyzing influencer audiences.`
-            : `You have ${trial.scansRemaining} free scans remaining. Upgrade to unlock more scans, PDF exports, and team features.`}
+          Scans are unlimited on every plan. Upgrade to unlock PDF exports and team features.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           <div className="bg-black/20 rounded-lg p-4">
-            <div className="text-sm font-medium text-gray-400 mb-1">Current Limits</div>
+            <div className="text-sm font-medium text-gray-400 mb-1">Current Plan</div>
             <ul className="text-sm text-gray-300 space-y-1">
-              <li>• 5 scans/mo</li>
+              <li>• Unlimited scans</li>
               <li>• 1 seat</li>
               <li>• Web reports only</li>
             </ul>
@@ -61,7 +58,7 @@ export function FreePlanBanner({ trial }: { trial: TrialStatus }) {
           <div className="bg-indigo-500/10 rounded-lg p-4 border border-indigo-500/20">
             <div className="text-sm font-medium text-indigo-300 mb-1">After Upgrading</div>
             <ul className="text-sm text-indigo-100 space-y-1">
-              <li>• 100+ scans/mo</li>
+              <li>• Unlimited scans</li>
               <li>• 3+ seats</li>
               <li>• PDF + sharing</li>
             </ul>

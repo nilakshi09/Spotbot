@@ -1,5 +1,5 @@
 import { Subscription } from '@/hooks/use-subscription'
-import { getPlanById, getPlanBadgeStyle } from '@/lib/plans'
+import { getPlanById, getPlanBadgeStyle, isUnlimitedScans } from '@/lib/plans'
 import { ExternalLink } from 'lucide-react'
 import { useBillingPortal } from '@/hooks/use-billing-portal'
 import { CancelBanner } from './cancel-banner'
@@ -120,7 +120,7 @@ export function CurrentPlanCard({ subscription, isLoading }: { subscription?: Su
         <div className="mt-8 border-t border-white/5 pt-8">
           <div className="mb-2 flex justify-between text-sm">
             <span className="text-gray-400">Monthly Usage</span>
-            <span className="text-white font-medium">{subscription.scansUsed} / {subscription.scanLimit} scans used</span>
+            <span className="text-white font-medium">{subscription.scansUsed} / {isUnlimitedScans(subscription.scanLimit) ? 'Unlimited' : subscription.scanLimit} scans used</span>
           </div>
           <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
             <div 

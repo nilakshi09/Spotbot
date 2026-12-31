@@ -59,8 +59,8 @@ In Stripe Dashboard → Settings → Billing → Customer Portal:
 This project uses test mode keys (sk_test_..., whsec_...) everywhere. Live
 keys (sk_live_...) would need a verified Stripe business account.
 
-Monthly scan limits reset when a paid subscription renews, and for every
-plan (including Free) once a month has passed since the cycle started.
+Scans are unlimited on every plan. The monthly scan count still resets when a
+paid subscription renews, and for every plan once a month has passed.
 
 ## 6. Local Webhook Testing
 

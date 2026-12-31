@@ -52,7 +52,7 @@ export default function BillingPage() {
 
       {/* Free Trial Banner */}
       {subscription?.plan === 'free' && stats?.trial && (
-        <FreePlanBanner trial={stats.trial} />
+        <FreePlanBanner />
       )}
 
       {/* Current Plan */}

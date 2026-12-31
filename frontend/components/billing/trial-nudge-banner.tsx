@@ -35,7 +35,7 @@ export function TrialNudgeBanner({ trial }: { trial: TrialStatus }) {
           containerClass: 'bg-amber-400/10 border border-amber-400/20 text-amber-300',
           icon: <Info className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />,
           title: `You've used ${trial.scansUsed} of ${trial.scanLimit} free scans.`,
-          subtitle: 'Upgrade to get 100 scans/month.',
+          subtitle: 'Upgrade to continue scanning.',
           buttonText: 'Upgrade Now →',
           buttonLink: '/billing',
           canDismiss: false,

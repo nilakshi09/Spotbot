@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { quotaService } from '../../../src/services/quota.service';
 import { checkScanQuota, ScanLimitError } from '../../../src/middleware/quota.middleware';
 import { billingService } from '../../../src/services/billing.service';
+import { SCAN_LIMIT } from '../../../src/config/scan-limit';
 import { db } from '../../../src/db/client';
 
 // Mock DB
@@ -110,28 +111,29 @@ describe('QuotaService', () => {
         plan: 'starter', scanLimit: 100, scansUsed: 25, billingCycleStart: new Date()
       });
       const status = await quotaService.getQuotaStatus('org_1');
-      expect(status.remaining).toBe(75);
+      expect(status.remaining).toBe(SCAN_LIMIT - 25);
     });
 
     it('sets isAtLimit true when used >= limit', async () => {
       (db.query.organizations.findFirst as any).mockResolvedValue({
-        plan: 'free', scanLimit: 5, scansUsed: 5, billingCycleStart: new Date()
+        plan: 'free', scanLimit: 5, scansUsed: SCAN_LIMIT, billingCycleStart: new Date()
       });
       const status = await quotaService.getQuotaStatus('org_1');
       expect(status.isAtLimit).toBe(true);
     });
 
-    it('sets isAtLimit false when used < limit', async () => {
+    it('ignores the old per-plan limit stored on the org', async () => {
       (db.query.organizations.findFirst as any).mockResolvedValue({
-        plan: 'free', scanLimit: 5, scansUsed: 4, billingCycleStart: new Date()
+        plan: 'free', scanLimit: 5, scansUsed: 50, billingCycleStart: new Date()
       });
       const status = await quotaService.getQuotaStatus('org_1');
       expect(status.isAtLimit).toBe(false);
+      expect(status.scanLimit).toBe(SCAN_LIMIT);
     });
 
     it('calculates percentUsed correctly', async () => {
       (db.query.organizations.findFirst as any).mockResolvedValue({
-        plan: 'starter', scanLimit: 100, scansUsed: 33, billingCycleStart: new Date()
+        plan: 'starter', scanLimit: 100, scansUsed: Math.round(SCAN_LIMIT / 3), billingCycleStart: new Date()
       });
       const status = await quotaService.getQuotaStatus('org_1');
       expect(status.percentUsed).toBe(33);
@@ -144,9 +146,9 @@ describe('checkScanQuota middleware', () => {
     vi.clearAllMocks();
   });
 
-  it('allows request when scansUsed < scanLimit', async () => {
+  it('allows a free org past the old limit of 5 scans', async () => {
     (db.query.organizations.findFirst as any).mockResolvedValue({
-      id: 'org_1', plan: 'free', scanLimit: 5, scansUsed: 2
+      id: 'org_1', plan: 'free', scanLimit: 5, scansUsed: 50
     });
     const req = { user: { orgId: 'org_1' } } as any;
     const reply = {} as any;
@@ -156,7 +158,7 @@ describe('checkScanQuota middleware', () => {
 
   it('throws ScanLimitError when scansUsed >= scanLimit', async () => {
     (db.query.organizations.findFirst as any).mockResolvedValue({
-      id: 'org_1', plan: 'free', scanLimit: 5, scansUsed: 5
+      id: 'org_1', plan: 'free', scanLimit: 5, scansUsed: SCAN_LIMIT
     });
     const req = { user: { orgId: 'org_1' } } as any;
     const reply = {} as any;
@@ -191,36 +193,13 @@ describe('BillingService.getTrialStatus', () => {
     vi.clearAllMocks();
   });
 
-  it('returns nudgeLevel none when < 3 scans used', async () => {
+  it('does not nudge free orgs, however many scans they used', async () => {
     (db.query.organizations.findFirst as any).mockResolvedValue({
-      plan: 'free', scanLimit: 5, scansUsed: 2
+      plan: 'free', scanLimit: 5, scansUsed: 50
     });
     const trial = await billingService.getTrialStatus('org_1');
     expect(trial.nudgeLevel).toBe('none');
-  });
-
-  it('returns nudgeLevel gentle when 3-4 scans used on free plan', async () => {
-    (db.query.organizations.findFirst as any).mockResolvedValue({
-      plan: 'free', scanLimit: 5, scansUsed: 3
-    });
-    const trial = await billingService.getTrialStatus('org_1');
-    expect(trial.nudgeLevel).toBe('gentle');
-  });
-
-  it('returns nudgeLevel urgent when 1 scan remaining', async () => {
-    (db.query.organizations.findFirst as any).mockResolvedValue({
-      plan: 'free', scanLimit: 5, scansUsed: 4
-    });
-    const trial = await billingService.getTrialStatus('org_1');
-    expect(trial.nudgeLevel).toBe('urgent');
-  });
-
-  it('returns nudgeLevel expired when at limit on free plan', async () => {
-    (db.query.organizations.findFirst as any).mockResolvedValue({
-      plan: 'free', scanLimit: 5, scansUsed: 5
-    });
-    const trial = await billingService.getTrialStatus('org_1');
-    expect(trial.nudgeLevel).toBe('expired');
+    expect(trial.isTrialExpired).toBe(false);
   });
 
   it('returns nudgeLevel none for paid plans regardless of usage', async () => {
