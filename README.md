@@ -2,136 +2,164 @@
 
 # 🤖 SpotBot
 
-**Fraud detection for influencer marketing agencies.**
+**Check if an influencer's audience is real before you pay for it.**
 
-Know if the audience is real before you sign the deal.
+SpotBot scans a public Instagram or YouTube account and returns a fraud score from 0 to 100, with the evidence behind it.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)](./LICENSE)
-[![Frontend: Next.js](https://img.shields.io/badge/Frontend-Next.js-black?logo=next.js)](./frontend)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![CI](https://img.shields.io/github/actions/workflow/status/your-username/Spotbot2/ci.yml?label=CI&logo=github)](../../actions)
+[![CI](https://github.com/nilakshi09/Spotbot/actions/workflows/ci.yml/badge.svg)](https://github.com/nilakshi09/Spotbot/actions/workflows/ci.yml)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](./frontend)
+[![Fastify](https://img.shields.io/badge/Fastify-5-black?logo=fastify)](./backend)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
----
-
-[Live Demo](#demo) · [How It Works](#architecture) · [Getting Started](#getting-started) · [Contributing](#contributing)
+### [🚀 Live demo](https://spotbot-sigma.vercel.app) · [📖 API docs](https://spotbot-cn36.onrender.com/api/docs/ui)
 
 </div>
 
-## The Problem
+> The demo runs on free hosting. If nobody has used it for a while, the first request can take up to a minute while the server wakes up.
 
-Influencer marketing agencies spend millions on creator partnerships — but up to **40% of influencer followers are fake**. Manual vetting takes days, enterprise tools cost $1,500+/month, and neither gives you a result before the contract is signed.
+## Features
 
-## The Solution
+- **Fraud score** from four signals, each shown with its own result and explanation
+- **Instagram and YouTube** support through their official APIs
+- **PDF reports** and public share links that expire
+- **Dashboard** with scan history, risk breakdown and trends
+- **Bulk scanning** from a CSV file
+- **Teams**, API keys and white-label branding
+- **Sign-in** with email or Google
 
-SpotBot scans any Instagram or YouTube handle in **under 60 seconds** and returns a multi-signal fraud score. No onboarding. No sales call. Just the truth.
+### Try it
 
-### How It Works
+Sign up on the [live demo](https://spotbot-sigma.vercel.app) and scan one of these Instagram accounts: `virat.kohli`, `nasa` or `zomato`.
 
-| Signal | What It Detects |
+## How the score works
+
+| Signal | Weight | What it looks for |
+|---|---|---|
+| Engagement rate | 30% | Likes and comments that are too low, or suspiciously high, for the account's size and niche |
+| Follower growth | 25% | Unusual jumps in the daily growth rate |
+| Comment authenticity | 25% | Generic, emoji-only and spam comments, found with rules and an LLM |
+| Follower spikes | 20% | Sudden bursts of followers |
+
+| Score | Risk |
 |---|---|
-| 📈 **Growth Velocity** | Sudden follower spikes from purchased followers |
-| 📊 **Engagement Benchmark** | Abnormally low engagement vs. niche peers |
-| 💬 **Comment Analysis** | Bot-pattern language in comment sections |
-| ⚡ **Spike Detection** | Follower bursts uncorrelated with content |
+| 0–29 | Low |
+| 30–59 | Medium |
+| 60–100 | High |
+
+**Missing data is never counted as clean.** A signal with nothing to measure is left out, and the other weights are adjusted. If only one signal has data, the score can't go above Medium and the report says it is based on limited data.
+
+### Limits to know about
+
+- Instagram only allows scanning **public Business and Creator accounts**, and its API doesn't share comment text. Comment analysis therefore works on YouTube only.
+- Neither API provides past follower counts, so SpotBot records them itself once a day. After the first scan, the growth signal needs **7 days** of history and the spike signal needs **14**.
+- Engagement benchmarks are estimates. A score is a hint about where to look, not proof of fraud.
 
 ## Architecture
 
-```
-Spotbot/
-├── frontend/            # Next.js app — landing page + dashboard
-│   ├── app/             # App Router pages (auth, dashboard, public reports)
-│   ├── components/      # React components (report, billing, team, sections, ui)
-│   ├── hooks/           # React Query hooks for every API call
-│   └── lib/             # API client, auth, formatting helpers
-│
-├── backend/             # Fastify API + fraud engine + scan worker
-│   └── src/
-│       ├── engine/      # Fraud model: 4 analyzers + weighted scoring
-│       ├── integrations/# YouTube, Instagram, Groq, Stripe clients
-│       ├── jobs/        # Scan queue + worker, cleanup jobs
-│       ├── routes/      # REST endpoints
-│       ├── services/    # Business logic
-│       └── db/          # Drizzle schema + client
-│
-├── docs/                # Project documentation
-└── .github/workflows/   # CI
+```mermaid
+flowchart LR
+    User([Browser]) --> Web[Next.js app<br/>Vercel]
+    Web --> API[Fastify API<br/>Render]
+    API --> Queue[In-process<br/>scan queue]
+    Queue --> Engine[Fraud engine<br/>4 signals]
+    Engine --> YT[YouTube<br/>Data API]
+    Engine --> IG[Instagram<br/>Graph API]
+    Engine --> LLM[Groq LLM]
+    API --> DB[(PostgreSQL<br/>Neon)]
+    API --> Cache[(Redis<br/>Upstash)]
+    Cron[GitHub Actions<br/>daily] --> API
 ```
 
-> See [docs/architecture.md](./docs/architecture.md) for a detailed architecture overview.
+1. A scan request is checked against the plan's monthly limit and added to the queue.
+2. The worker fetches public data and runs the four analyzers.
+3. The result is saved in Postgres and cached in Redis for 24 hours.
+4. Every day, GitHub Actions triggers a job that records follower counts for scanned accounts.
 
-## Getting Started
+### Decisions worth reading
 
-### Prerequisites
+- **Queue inside the API process.** It avoids paying for a separate worker. Unfinished scans are picked up again after a restart, and failed scans are not charged to the user.
+- **Optional integrations.** Only Postgres, Redis and two secrets are required. A missing API key switches off that feature instead of breaking the app.
+- **First-party login cookie.** Auth calls are proxied through the frontend's domain, so sign-in works in browsers that block third-party cookies.
 
-- **Node.js** ≥ 20
-- **Docker** (for local Postgres + Redis) — or free hosted Neon/Upstash databases
+## Tech stack
 
-### 1. Databases
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, TanStack Query, Recharts, Framer Motion |
+| Backend | Node.js, Fastify 5, TypeScript, Drizzle ORM, Zod |
+| Data | PostgreSQL, Redis |
+| Integrations | YouTube Data API, Instagram Graph API, Groq, Google OAuth, Brevo, Stripe |
+| Testing and CI | Vitest, ESLint, GitHub Actions |
+| Hosting | Vercel, Render, Neon, Upstash (all free tiers) |
+
+## Run it locally
+
+You need **Node.js 22** and **Docker**.
+
+**1. Start Postgres and Redis**
 
 ```bash
 docker compose up -d
 ```
 
-### 2. Backend
+**2. Start the backend** at http://localhost:8000
 
 ```bash
 cd backend
-cp .env.example .env     # only the REQUIRED block is needed to boot
 npm install
-npx drizzle-kit migrate
-npm run dev              # http://localhost:8000
+cp .env.example .env
+npx drizzle-kit push
+npm run dev
 ```
 
-All third-party services (YouTube, Instagram, Groq, email, Stripe) are optional and have free tiers —
-leave a key blank and that feature degrades gracefully.
+The example values are enough to start the server. To run real scans, add a `YOUTUBE_API_KEY` or the Instagram values to `.env`.
 
-### 3. Frontend
+**3. Start the frontend** at http://localhost:3000, in a second terminal
 
 ```bash
 cd frontend
 npm install
-npm run dev              # http://localhost:3000
+cp .env.example .env.local
+npm run dev
 ```
 
-Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `frontend/.env.local`.
-
-### Tests
+**4. Run the tests**
 
 ```bash
-cd backend && npm test
+cd backend
+npm test
 ```
 
-## Deployment
+## Project structure
 
-Runs entirely on free tiers (Render, Vercel, Neon, Upstash, GitHub Actions,
-Brevo, Stripe test mode). Step-by-step guide: [docs/deploy.md](docs/deploy.md).
+```
+Spotbot/
+├── frontend/
+│   ├── app/              Pages: landing, auth, dashboard, public reports
+│   ├── components/       UI components
+│   ├── hooks/            Data fetching
+│   └── lib/              API client, plans, helpers
+├── backend/
+│   ├── src/engine/       Analyzers, benchmarks and scoring
+│   ├── src/integrations/ YouTube, Instagram, Groq and Stripe clients
+│   ├── src/jobs/         Scan queue, worker and daily snapshots
+│   ├── src/routes/       REST endpoints
+│   ├── src/services/     Business logic
+│   ├── src/db/           Database schema
+│   └── tests/            Unit tests
+├── docs/                 Setup guides
+└── .github/workflows/    CI and the daily snapshot job
+```
 
-## Tech Stack
+## Guides
 
-| Layer | Technology |
-|---|---|
-| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS v4, TanStack Query, Recharts |
-| **Backend** | Fastify 5, TypeScript, Drizzle ORM, PostgreSQL, Redis, BullMQ |
-| **Data** | YouTube Data API v3, Groq (LLM comment classification) |
-| **CI/CD** | GitHub Actions |
-| **Deployment** | Vercel (frontend), Render (backend), Neon (Postgres), Upstash (Redis) |
+- [Deploy it on free tiers](docs/deploy.md)
+- [Connect Instagram](docs/instagram-setup.md)
+- [Set up billing in Stripe test mode](docs/stripe-setup.md)
 
-## Contributing
+## Author
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+**Nilakshi Rahangdale** · [@nilakshi09](https://github.com/nilakshi09)
 
-## License
-
-Distributed under the MIT License. See [LICENSE](./LICENSE) for details.
-
----
-
-<div align="center">
-
-**Built with ☕ and a mission to make influencer marketing honest.**
-
-</div>
+Released under the [MIT License](LICENSE).

@@ -1,60 +1,18 @@
-# SpotBot — Backend
+# SpotBot backend
 
-API server for SpotBot's fraud detection engine.
+Fastify API, fraud engine and scan worker. For the project overview and local setup, see the [main README](../README.md).
 
-## Status
-
-🚧 **Under Development** — This is a scaffold for the upcoming backend.
-
-## Planned Features
-
-| Feature | Description |
+| Command | What it does |
 |---|---|
-| **Fraud Score API** | Compute multi-signal fraud scores for social media handles |
-| **Data Ingestion** | Pull follower timelines, engagement data, and comment feeds |
-| **Report Generation** | Generate PDF reports with fraud analysis results |
-| **Authentication** | User accounts, API keys, and session management |
-| **Billing** | Stripe integration for pay-per-scan and subscription plans |
+| `npm run dev` | Start with auto-reload at http://localhost:8000 |
+| `npm test` | Run the unit tests |
+| `npm run lint` | Run ESLint |
+| `npm run typecheck` | Check types |
+| `npm run build` | Compile to `dist/` |
+| `npm start` | Run the compiled server |
+| `npx drizzle-kit push` | Create or update the database tables |
 
-## Tech Stack
-
-- **Runtime**: Node.js
-- **Language**: TypeScript
-- **Build**: `tsc` + `tsx` for development
-
-## Getting Started
-
-```bash
-# Install dependencies
-npm install
-
-# Run in development mode
-npm run dev
-
-# Build for production
-npm run build
-
-# Start production server
-npm start
-```
-
-## Project Structure
-
-```
-backend/
-├── src/
-│   ├── index.ts        # Entry point
-│   ├── routes/         # API route handlers
-│   └── config/         # Environment & app configuration
-├── package.json
-├── tsconfig.json
-└── .gitignore
-```
-
-## Environment Variables
-
-Create a `.env` file based on `.env.example` (when available):
-
-```bash
-PORT=8000
-```
+- **Environment variables:** every variable is explained in [.env.example](.env.example).
+- **API docs:** http://localhost:8000/api/docs/ui while the server is running.
+- **Plan limits:** [src/config/plan-limits.ts](src/config/plan-limits.ts).
+- **Scoring:** [src/engine/scoring.ts](src/engine/scoring.ts), with one file per signal in `src/engine/analyzers/`.
