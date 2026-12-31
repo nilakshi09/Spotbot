@@ -25,9 +25,10 @@ class ApiClient {
   // Sends a request (refreshing the access token once on 401) and returns the
   // response if it succeeded; throws ApiClientError otherwise.
   private async send(method: string, path: string, body?: unknown): Promise<Response> {
-    // FormData (file uploads) sets its own multipart Content-Type
+    // FormData (file uploads) sets its own multipart Content-Type. Requests without
+    // a body must not claim to be JSON: the server rejects an empty JSON body.
     const isForm = body instanceof FormData;
-    const headers: Record<string, string> = isForm ? {} : { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = body && !isForm ? { 'Content-Type': 'application/json' } : {};
 
     const token = getAccessToken();
     if (token) {

@@ -86,9 +86,10 @@ export default async function authRoutes(app: FastifyInstance) {
 
   // Normally the token comes from the cookie. After Google sign-in the frontend
   // sends it once in the body instead, so the cookie gets stored on its domain.
+  // The body wins: the cookie may still belong to whoever was signed in before.
   app.post('/refresh', async (request, reply) => {
     const body = z.object({ refreshToken: z.string().min(1).optional() }).safeParse(request.body ?? {});
-    const refreshToken = request.cookies.refreshToken || (body.success ? body.data.refreshToken : undefined);
+    const refreshToken = (body.success ? body.data.refreshToken : undefined) || request.cookies.refreshToken;
     if (!refreshToken) {
       return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'No refresh token provided' } });
     }

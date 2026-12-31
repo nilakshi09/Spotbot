@@ -27,6 +27,8 @@ interface AuthContextType {
   logout: () => Promise<void>;
 }
 
+const GOOGLE_SUCCESS_PATH = '/auth/google/success';
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -37,6 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     async function initAuth() {
+      // This page signs in with the tokens in its URL. Restoring the old session
+      // at the same time could finish later and bring the previous user back.
+      if (window.location.pathname === GOOGLE_SUCCESS_PATH) {
+        setIsLoading(false);
+        return;
+      }
       try {
         const { accessToken } = await apiClient.post<{ accessToken: string }>('/api/auth/refresh');
         setAccessToken(accessToken);
@@ -70,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (email: string, password: string) => {
     const data = await apiClient.post<{ accessToken: string, user: User }>('/api/auth/login', { email, password });
     setAccessToken(data.accessToken);
+    queryClient.clear(); // drop data loaded for a previous user
     setUser(data.user);
     router.push('/dashboard');
   };
@@ -86,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Still signed in for this tab; only reload persistence is lost
     }
     setAccessToken(accessToken);
+    queryClient.clear(); // drop data loaded for a previous user
 
     const userProfile = await apiClient.get<User>('/api/users/me');
     const payloadStr = accessToken.split('.')[1];
@@ -106,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signup = async (email: string, password: string, name: string) => {
     const data = await apiClient.post<{ accessToken: string, user: User }>('/api/auth/signup', { email, password, name });
     setAccessToken(data.accessToken);
+    queryClient.clear(); // drop data loaded for a previous user
     setUser(data.user);
     router.push('/dashboard');
   };

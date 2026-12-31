@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, Suspense } from 'react'
+import { useEffect, useRef, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
 
@@ -8,8 +8,13 @@ function GoogleOAuthHandler() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const { loginWithTokens } = useAuth()
+  const started = useRef(false)
 
   useEffect(() => {
+    // The refresh token works only once, so don't exchange it again on re-render
+    if (started.current) return
+    started.current = true
+
     const accessToken = searchParams.get('accessToken')
     const refreshToken = searchParams.get('refreshToken')
     const isNewUser = searchParams.get('isNewUser') === 'true'
